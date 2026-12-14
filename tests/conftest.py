@@ -3,8 +3,10 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 TEST_DATABASE_URL = os.environ.get(
@@ -17,7 +19,6 @@ os.environ["SETUP_TOKEN"] = "test-setup-token"
 os.environ["CRON_SECRET"] = "test-cron-secret"
 
 from app.core.clock import FixedClock, get_clock  # noqa: E402
-from app.db.base import Base  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
 
@@ -25,10 +26,14 @@ from app.main import create_app  # noqa: E402
 @pytest.fixture(scope="session")
 def db_engine():
     engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+    command.upgrade(Config("alembic.ini"), "head")
     yield engine
-    Base.metadata.drop_all(engine)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
     engine.dispose()
 
 
