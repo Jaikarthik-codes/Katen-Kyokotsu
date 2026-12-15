@@ -1,0 +1,16 @@
+.page { padding: 16px; display: grid; gap: 16px; max-width: 720px; margin: 0 auto; }
+.toggle { display: flex; gap: 8px; }
+.toggle button { min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; }
+.toggle button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; gap: 8px; }
+.cardTitle { margin: 0; }
+.big { font-size: 2rem; font-weight: 700; }
+.muted { color: var(--muted); margin: 0; }
+.track { background: var(--track); border-radius: var(--radius); height: 10px; overflow: hidden; }
+.fill { background: var(--accent); height: 100%; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.list a { display: flex; justify-content: space-between; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; }
+.badges { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.badge { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: var(--card); }
+.badge[data-earned="false"] { opacity: 0.4; }
+.badge[data-earned="true"] { border-color: var(--warm); }
