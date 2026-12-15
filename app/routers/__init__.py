@@ -8,6 +8,7 @@ from app.routers import (
     export,
     gamification,
     health,
+    internal,
     journal,
     push,
     routines,
@@ -30,3 +31,4 @@ api_router.include_router(gamification.router)
 api_router.include_router(export.router)
 api_router.include_router(push.router)
 api_router.include_router(ai.router)
+api_router.include_router(internal.router)

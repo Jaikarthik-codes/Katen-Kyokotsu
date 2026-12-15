@@ -19,8 +19,17 @@ os.environ["SETUP_TOKEN"] = "test-setup-token"
 os.environ["CRON_SECRET"] = "test-cron-secret"
 
 from app.core.clock import FixedClock, get_clock  # noqa: E402
+from app.core.config import Settings  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
+
+
+def test_settings(**overrides) -> Settings:
+    values = {"env": "test", "cron_secret": "test-cron-secret", "ai_model": "test-model"}
+    return Settings(_env_file=None, **{**values, **overrides})
+
+
+test_settings.__test__ = False  # a helper, not a test, when imported into test modules
 
 
 @pytest.fixture(scope="session")

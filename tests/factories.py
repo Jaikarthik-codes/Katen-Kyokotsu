@@ -1,3 +1,4 @@
+import uuid
 from datetime import date
 
 from sqlalchemy.orm import Session
@@ -11,6 +12,7 @@ from app.models import (
     ScheduleType,
     TimeOfDay,
 )
+from app.models.push_subscription import PushSubscription
 
 
 def make_category(db: Session, **kw) -> Category:
@@ -41,3 +43,11 @@ def make_entry(db: Session, routine: Routine, d: date, **kw) -> Entry:
     db.add(entry)
     db.flush()
     return entry
+
+
+def make_push_subscription(db: Session, **kw) -> PushSubscription:
+    defaults = {"endpoint": f"https://push.example/{uuid.uuid4()}", "p256dh": "p", "auth": "a"}
+    sub = PushSubscription(**{**defaults, **kw})
+    db.add(sub)
+    db.flush()
+    return sub
