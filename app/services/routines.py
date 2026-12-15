@@ -65,11 +65,9 @@ def pause_routine(routine: Routine, today: date) -> None:
     routine.paused_at = today
 
 
-def resume_routine(db: Session, routine: Routine, today: date) -> int:
-    """Resume a paused routine, back-filling skipped(paused) entries for scheduled
-    days from paused_at to yesterday that have no entry. Returns the count added."""
-    if routine.status != RoutineStatus.paused:
-        raise Conflict(code="invalid_status", message="Only paused routines can be resumed.")
+def _backfill_paused(db: Session, routine: Routine, today: date) -> int:
+    """Add skipped(paused) entries for scheduled days from paused_at to yesterday that
+    have no entry, then clear paused_at. Returns the count added."""
     count = 0
     if routine.paused_at is not None and routine.paused_at < today:
         existing = set(
@@ -95,23 +93,36 @@ def resume_routine(db: Session, routine: Routine, today: date) -> int:
                 )
                 count += 1
             day += timedelta(days=1)
-    routine.status = RoutineStatus.active
     routine.paused_at = None
     db.flush()
     return count
 
 
-def archive_routine(routine: Routine) -> None:
+def resume_routine(db: Session, routine: Routine, today: date) -> int:
+    """Resume a paused routine, back-filling skipped(paused) entries for scheduled
+    days from paused_at to yesterday that have no entry. Returns the count added."""
+    if routine.status != RoutineStatus.paused:
+        raise Conflict(code="invalid_status", message="Only paused routines can be resumed.")
+    count = _backfill_paused(db, routine, today)
+    routine.status = RoutineStatus.active
+    return count
+
+
+def archive_routine(routine: Routine, today: date) -> None:
+    """An archived stretch counts like a pause: keep an existing paused_at, else start now."""
     if routine.status == RoutineStatus.archived:
         raise Conflict(code="invalid_status", message="Routine is already archived.")
+    if routine.paused_at is None:
+        routine.paused_at = today
     routine.status = RoutineStatus.archived
-    routine.paused_at = None
 
 
-def unarchive_routine(routine: Routine) -> None:
+def unarchive_routine(db: Session, routine: Routine, today: date) -> int:
     if routine.status != RoutineStatus.archived:
         raise Conflict(code="invalid_status", message="Only archived routines can be unarchived.")
+    count = _backfill_paused(db, routine, today)
     routine.status = RoutineStatus.active
+    return count
 
 
 def reorder(db: Session, ids: list[uuid.UUID]) -> None:

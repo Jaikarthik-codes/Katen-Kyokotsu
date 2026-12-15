@@ -195,3 +195,32 @@ def test_new_routine_appended_last(unlocked_client, db):
     make_routine(db, name="A", position=3)
     data = unlocked_client.post("/api/routines", json={"name": "B", "type": "check"}).json()
     assert data["position"] == 4
+
+
+def _backfilled_days(db, routine):
+    rows = db.scalars(select(Entry).where(Entry.routine_id == routine.id, Entry.skipped)).all()
+    assert {e.skip_reason.value for e in rows} <= {"paused"}
+    return sorted(e.date.day for e in rows)
+
+
+def test_pause_archive_unarchive_backfills_whole_window(unlocked_client, db, clock):
+    r = make_routine(db, start_date=date(2026, 12, 1))
+    clock.set(datetime(2026, 12, 10, 4, 30, tzinfo=UTC))
+    unlocked_client.post(f"/api/routines/{r.id}/pause")
+    clock.set(datetime(2026, 12, 12, 4, 30, tzinfo=UTC))
+    archived = unlocked_client.post(f"/api/routines/{r.id}/archive").json()
+    assert archived["paused_at"] == "2026-12-10"
+    clock.set(datetime(2026, 12, 14, 4, 30, tzinfo=UTC))
+    res = unlocked_client.post(f"/api/routines/{r.id}/unarchive").json()
+    assert res["status"] == "active" and res["paused_at"] is None
+    assert _backfilled_days(db, r) == [10, 11, 12, 13]
+
+
+def test_archive_unarchive_backfills_archived_days(unlocked_client, db, clock):
+    r = make_routine(db, start_date=date(2026, 12, 1))
+    clock.set(datetime(2026, 12, 11, 4, 30, tzinfo=UTC))
+    archived = unlocked_client.post(f"/api/routines/{r.id}/archive").json()
+    assert archived["paused_at"] == "2026-12-11"
+    clock.set(datetime(2026, 12, 14, 4, 30, tzinfo=UTC))
+    unlocked_client.post(f"/api/routines/{r.id}/unarchive")
+    assert _backfilled_days(db, r) == [11, 12, 13]

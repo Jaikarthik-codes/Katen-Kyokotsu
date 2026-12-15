@@ -131,18 +131,22 @@ def resume(
 
 
 @router.post("/{routine_id}/archive", response_model=RoutineOut)
-def archive(routine_id: uuid.UUID, db: Session = Depends(get_db)) -> Routine:
+def archive(
+    routine_id: uuid.UUID, db: Session = Depends(get_db), clock: Clock = Depends(get_clock)
+) -> Routine:
     routine = svc.get_routine_or_404(db, routine_id)
-    svc.archive_routine(routine)
+    svc.archive_routine(routine, _today(db, clock))
     db.flush()
     db.commit()
     return routine
 
 
 @router.post("/{routine_id}/unarchive", response_model=RoutineOut)
-def unarchive(routine_id: uuid.UUID, db: Session = Depends(get_db)) -> Routine:
+def unarchive(
+    routine_id: uuid.UUID, db: Session = Depends(get_db), clock: Clock = Depends(get_clock)
+) -> Routine:
     routine = svc.get_routine_or_404(db, routine_id)
-    svc.unarchive_routine(routine)
+    svc.unarchive_routine(db, routine, _today(db, clock))
     db.flush()
     db.commit()
     return routine
