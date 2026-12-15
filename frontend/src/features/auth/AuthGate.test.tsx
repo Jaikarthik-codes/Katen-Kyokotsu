@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
-import { expect, test } from "vitest";
+import { delay, http, HttpResponse } from "msw";
+import { afterEach, expect, test } from "vitest";
 import { api } from "../../api/client";
 import { server } from "../../test/server";
 import { renderWithProviders } from "../../test/render";
@@ -12,17 +12,25 @@ function errorBody(status: number, code: string, details?: unknown) {
   return HttpResponse.json({ error: { code, message: code, details } }, { status });
 }
 
+afterEach(() => window.history.replaceState(null, "", "/"));
+
 test("first run shows setup and unlocks", async () => {
   let pinSet = false;
   let body: unknown;
   server.use(
-    http.get("/api/auth/status", () => HttpResponse.json({ pin_set: pinSet, unlocked: pinSet })),
+    http.get("/api/auth/status", async () => {
+      // A slow refetch lets AuthGate unmount SetupScreen while the mutation is still settling.
+      if (pinSet) await delay(50);
+      return HttpResponse.json({ pin_set: pinSet, unlocked: pinSet });
+    }),
     http.post("/api/auth/setup", async ({ request }) => {
       body = await request.json();
       pinSet = true;
       return HttpResponse.json({ pin_set: true, unlocked: true });
     }),
   );
+  window.history.replaceState(null, "", "/?setup=abc");
+  expect(window.location.search).toBe("?setup=abc");
   const user = userEvent.setup();
   renderWithProviders(<AuthGate><p>APP</p></AuthGate>, { route: "/?setup=abc" });
   await user.type(await screen.findByLabelText("PIN"), "246810");

@@ -16,7 +16,18 @@ function useAuthMutation<V>(fn: (v: V) => Promise<unknown>) {
 }
 
 export function useSetup() {
-  return useAuthMutation((v: { setup_token: string; pin: string }) => api.post("/auth/setup", v));
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { setup_token: string; pin: string }) => api.post("/auth/setup", v),
+    onSuccess: () => {
+      // Drop the one-time token from the address bar before the gate re-renders (the setup
+      // screen unmounts as soon as status refetches, which would skip component-level callbacks).
+      const url = new URL(window.location.href);
+      url.searchParams.delete("setup");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      return qc.invalidateQueries({ queryKey: authStatusKey });
+    },
+  });
 }
 
 export function useUnlock() {

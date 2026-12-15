@@ -29,11 +29,6 @@ export function SetupScreen() {
     setup.mutate(
       { setup_token: token, pin },
       {
-        onSuccess: () => {
-          const url = new URL(window.location.href);
-          url.searchParams.delete("setup");
-          window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-        },
         onError: (err) =>
           setError(
             err instanceof ApiError && err.code === "setup_not_allowed"
