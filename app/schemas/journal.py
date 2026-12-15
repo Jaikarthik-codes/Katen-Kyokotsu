@@ -3,6 +3,8 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
+from app.schemas.gamification import BadgeOut
+
 
 def _half_hours(v: float | None) -> float | None:
     if v is not None and (v * 2) != int(v * 2):
@@ -25,3 +27,7 @@ class JournalOut(BaseModel):
     energy: int | None
     sleep_hours: float | None
     note: str | None
+
+
+class JournalWriteOut(JournalOut):
+    new_badges: list[BadgeOut]

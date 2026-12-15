@@ -11,8 +11,9 @@ from app.core.errors import BadRequest, NotFound
 from app.db.session import get_db
 from app.deps import require_device
 from app.models.journal import JournalEntry
-from app.schemas.journal import JournalIn, JournalOut
+from app.schemas.journal import JournalIn, JournalOut, JournalWriteOut
 from app.services.app_settings import get_app_settings
+from app.services.badges import award_badges_for_journal, badge_outs
 
 router = APIRouter(prefix="/journal", tags=["journal"], dependencies=[Depends(require_device)])
 
@@ -57,13 +58,13 @@ def get_journal(day: date, db: Session = Depends(get_db)) -> JournalOut:
     return _journal_out(row)
 
 
-@router.put("/{day}", response_model=JournalOut)
+@router.put("/{day}", response_model=JournalWriteOut)
 def put_journal(
     day: date,
     body: JournalIn,
     db: Session = Depends(get_db),
     clock: Clock = Depends(get_clock),
-) -> JournalOut:
+) -> JournalWriteOut:
     today = local_today(clock, get_app_settings(db).timezone)
     if day > today:
         raise BadRequest(
@@ -78,5 +79,7 @@ def put_journal(
     row.sleep_hours = None if body.sleep_hours is None else Decimal(str(body.sleep_hours))
     row.note = body.note
     db.flush()
+    new_badges = award_badges_for_journal(db, day)
+    out = JournalWriteOut(**_journal_out(row).model_dump(), new_badges=badge_outs(db, new_badges))
     db.commit()
-    return _journal_out(row)
+    return out

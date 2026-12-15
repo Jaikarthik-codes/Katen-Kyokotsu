@@ -13,6 +13,7 @@ from app.models.enums import RoutineStatus, RoutineType
 from app.schemas.entry import EntryUpdate, EntryWriteOut
 from app.services import entries as svc
 from app.services.app_settings import get_app_settings
+from app.services.badges import award_badges_for_entry, badge_outs
 from app.services.routines import get_routine_or_404
 from app.services.rules import entry_view, is_completed, is_late, rule_from_model
 from app.services.streaks import current_streak
@@ -25,11 +26,13 @@ def _write_out(db: Session, routine: Routine, entry: Entry, today: date) -> Entr
     rule = rule_from_model(routine)
     history = svc.load_entries(db, [routine.id], routine.start_date, today)[routine.id]
     view = entry_view(entry)
+    new_badges = award_badges_for_entry(db, routine, entry.date, settings_row.week_start, today)
     return EntryWriteOut(
         entry=svc.entry_out(routine.id, entry.date, entry),
         completed=is_completed(rule, view),
         late=is_late(rule, view),
         streak=current_streak(rule, history, today, settings_row.week_start),
+        new_badges=badge_outs(db, new_badges),
     )
 
 

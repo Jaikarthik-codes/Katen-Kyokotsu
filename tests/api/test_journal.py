@@ -5,7 +5,7 @@ def test_journal_upsert_and_read(unlocked_client):
     body = {"mood": 4, "energy": 3, "sleep_hours": 7.5, "note": "Good day"}
     r = unlocked_client.put("/api/journal/2026-12-14", json=body)
     assert r.status_code == 200
-    assert r.json() == {"date": "2026-12-14", **body}
+    assert r.json() == {"date": "2026-12-14", **body, "new_badges": []}
     got = unlocked_client.get("/api/journal/2026-12-14").json()
     assert got["sleep_hours"] == 7.5
     assert got["mood"] == 4
@@ -20,6 +20,7 @@ def test_journal_put_twice_replaces(unlocked_client):
         "energy": 2,
         "sleep_hours": None,
         "note": None,
+        "new_badges": [],
     }
     assert len(unlocked_client.get("/api/journal?from=2026-12-14&to=2026-12-14").json()) == 1
 

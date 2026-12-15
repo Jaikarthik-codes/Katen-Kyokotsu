@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.models.enums import SkipReason
+from app.schemas.gamification import BadgeOut
 
 Value = Annotated[int, Field(ge=0, le=10000)]
 Note = Annotated[str, Field(max_length=500)]
@@ -36,3 +37,4 @@ class EntryWriteOut(BaseModel):
     completed: bool
     late: bool
     streak: int
+    new_badges: list[BadgeOut] = []
