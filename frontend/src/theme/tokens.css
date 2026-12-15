@@ -1,0 +1,15 @@
+/* Defaults (shinobi-ember). applyTheme() overrides these on <html> at runtime. */
+:root {
+  --bg: #0f0f11;
+  --card: #1a1a1e;
+  --text: #f4f1ec;
+  --muted: #a8a29e;
+  --accent: #ff7a1a;
+  --accent-ink: #0f0f11;
+  --done: #ff7a1a;
+  --warm: #facc15;
+  --radius: 6px;
+  --font: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --line: color-mix(in srgb, var(--text) 12%, var(--card));
+  --track: color-mix(in srgb, var(--text) 9%, var(--card));
+}
