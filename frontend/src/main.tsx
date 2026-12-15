@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { queryClient } from "./api/queryClient";
 import { ToastProvider } from "./components/Toast";
+import { registerSW } from "./pwa/registerSW";
 import "./theme/tokens.css";
 import "./styles/global.css";
 
@@ -19,3 +20,5 @@ createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+registerSW();

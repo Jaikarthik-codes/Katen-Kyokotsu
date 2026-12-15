@@ -4,7 +4,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .coverage
-public/
+/public/
 node_modules/
 frontend/dist/
 .superpowers/
