@@ -4,6 +4,7 @@ from app.routers import (
     auth,
     categories,
     entries,
+    export,
     gamification,
     health,
     journal,
@@ -24,3 +25,4 @@ api_router.include_router(today.router)
 api_router.include_router(stats.router)
 api_router.include_router(journal.router)
 api_router.include_router(gamification.router)
+api_router.include_router(export.router)
