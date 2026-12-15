@@ -34,6 +34,7 @@ class WebPushSender:
                 vapid_private_key=self._private_key,
                 vapid_claims={"sub": self._subject},
                 ttl=3600,
+                timeout=10,
             )
         except WebPushException as exc:
             status = getattr(exc.response, "status_code", None)
