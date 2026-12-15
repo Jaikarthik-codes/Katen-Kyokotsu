@@ -1,0 +1,71 @@
+from datetime import date
+
+import pytest
+
+from app.core.errors import AppError, RateLimited
+from app.models import AIReview, AIUsage, JournalEntry
+from app.services.ai.features import generate_review, plan_for_goal, quick_add
+from app.services.ai.usage import consume_ai_call
+from app.services.app_settings import get_app_settings
+from tests.factories import make_entry, make_routine
+from tests.fakes import FakeLLMClient
+
+REVIEW = "Went well: ...\nSlipped: ...\nOne suggestion: ..."
+D = date(2026, 12, 14)
+
+
+def test_review_input_excludes_journal_notes(db):
+    db.add(JournalEntry(date=date(2026, 12, 8), mood=4, note="SECRET-NOTE"))
+    db.flush()
+    fake = FakeLLMClient(text_replies=[REVIEW])
+    generate_review(db, fake, date(2026, 12, 7), get_app_settings(db), "m")
+    assert "SECRET-NOTE" not in fake.calls[0][1]
+
+
+def test_review_prompt_has_aggregates(db):
+    r = make_routine(db, name="Meditate")
+    for day in (7, 8, 9):
+        make_entry(db, r, date(2026, 12, day), done=True)
+    db.add(JournalEntry(date=date(2026, 12, 8), mood=4, energy=2))
+    db.flush()
+    fake = FakeLLMClient(text_replies=[REVIEW])
+    generate_review(db, fake, date(2026, 12, 7), get_app_settings(db), "m")
+    user = fake.calls[0][1]
+    assert "Meditate" in user and "43%" in user and "mood" in user.lower()
+
+
+def test_generate_review_upserts_and_truncates(db):
+    s = get_app_settings(db)
+    fake = FakeLLMClient(text_replies=["x" * 2000, REVIEW])
+    a = generate_review(db, fake, date(2026, 12, 7), s, "m1")
+    assert len(a.content) <= 1200
+    b = generate_review(db, fake, date(2026, 12, 7), s, "m2")
+    assert a.id == b.id and b.content == REVIEW and b.model == "m2"
+    assert db.query(AIReview).count() == 1
+
+
+def test_consume_ai_call(db):
+    consume_ai_call(db, D, 2)
+    consume_ai_call(db, D, 2)
+    assert db.query(AIUsage).one().calls == 2
+    with pytest.raises(RateLimited) as e:
+        consume_ai_call(db, D, 2)
+    assert e.value.code == "ai_daily_limit"
+
+
+def test_quick_add_prompt_lists_categories():
+    fake = FakeLLMClient(
+        json_replies=[
+            {"name": "Run", "type": "duration", "target_minutes": 30, "category_name": "Health"}
+        ]
+    )
+    draft = quick_add(fake, "run daily", ["Health", "Work"])
+    assert draft.category_name == "Health" and "Work" in fake.calls[0][1]
+
+
+def test_plan_requires_3_to_6():
+    d = {"name": "a", "type": "check"}
+    with pytest.raises(AppError) as e:
+        plan_for_goal(FakeLLMClient(json_replies=[{"drafts": [d] * 7}]), "goal")
+    assert e.value.code == "ai_unparseable"
+    assert len(plan_for_goal(FakeLLMClient(json_replies=[{"drafts": [d] * 4}]), "goal")) == 4

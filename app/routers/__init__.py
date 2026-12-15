@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.routers import (
+    ai,
     auth,
     categories,
     entries,
@@ -28,3 +29,4 @@ api_router.include_router(journal.router)
 api_router.include_router(gamification.router)
 api_router.include_router(export.router)
 api_router.include_router(push.router)
+api_router.include_router(ai.router)
