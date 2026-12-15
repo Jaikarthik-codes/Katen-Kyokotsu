@@ -59,9 +59,29 @@ def clock() -> FixedClock:
 
 
 @pytest.fixture
-def client(db, clock) -> Iterator[TestClient]:
+def app(db, clock):
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_clock] = lambda: clock
+    return app
+
+
+@pytest.fixture
+def client(app) -> Iterator[TestClient]:
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture
+def app_overrides(app):
+    def _override(dep, value):
+        app.dependency_overrides[dep] = lambda: value
+
+    return _override
+
+
+@pytest.fixture
+def unlocked_client(client) -> TestClient:
+    r = client.post("/api/auth/setup", json={"setup_token": "test-setup-token", "pin": "246810"})
+    assert r.status_code == 200
+    return client
