@@ -18,6 +18,14 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+port_in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+for port in 8000 4173; do
+  if port_in_use "$port"; then
+    echo "port $port is already in use; stop that server first (e2e needs 8000 and 4173 free)" >&2
+    exit 1
+  fi
+done
+
 bash scripts/dev_db.sh
 
 as_postgres() {
@@ -39,14 +47,20 @@ npm run build
 PIDS+=($!)
 
 wait_for() {
+  local url="$1" pid="$2"
   for _ in $(seq 1 60); do
-    curl -fs -o /dev/null "$1" && return 0
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "server for $url exited before becoming ready" >&2
+      return 1
+    fi
+    curl -fs -o /dev/null "$url" && return 0
     sleep 1
   done
-  echo "timed out waiting for $1" >&2
+  echo "timed out waiting for $url" >&2
   return 1
 }
-wait_for http://localhost:8000/api/auth/status
-wait_for http://localhost:4173/api/auth/status
+wait_for http://localhost:8000/api/auth/status "${PIDS[0]}"
+wait_for http://localhost:4173/api/auth/status "${PIDS[1]}"
+kill -0 "${PIDS[0]}" && kill -0 "${PIDS[1]}"
 
 npx playwright test --trace off
