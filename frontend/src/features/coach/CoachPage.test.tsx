@@ -137,3 +137,48 @@ test("review error uses AI message", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Write last week's review" }));
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Daily AI limit reached."));
 });
+
+test("partial failure keeps selection state", async () => {
+  setup([]);
+  const posted: string[] = [];
+  let failB = true;
+  server.use(
+    http.post("/api/ai/plan", () => HttpResponse.json({ drafts: [draft("Run"), draft("Read"), draft("Stretch")] })),
+    http.post("/api/routines", async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      posted.push(String(body.name));
+      if (body.name === "Read" && failB) {
+        return HttpResponse.json({ error: { code: "server", message: "x" } }, { status: 500 });
+      }
+      return HttpResponse.json(makeRoutine({ id: `n${posted.length}`, name: String(body.name) }), { status: 201 });
+    }),
+  );
+  renderWithProviders(<CoachPage />);
+  await userEvent.type(screen.getByLabelText("Goal"), "Get fit");
+  await userEvent.click(screen.getByRole("button", { name: "Plan" }));
+  await screen.findByText("Because Run");
+  await userEvent.click(screen.getByRole("checkbox", { name: "Stretch" }));
+  await userEvent.click(screen.getByRole("button", { name: "Add selected" }));
+  expect(await screen.findByText("Added 1 routine")).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: "Run" })).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Read" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Stretch" })).not.toBeChecked();
+  failB = false;
+  posted.length = 0;
+  await userEvent.click(screen.getByRole("button", { name: "Add selected" }));
+  expect(await screen.findByText("Added 1 routine")).toBeInTheDocument();
+  expect(posted).toEqual(["Read"]);
+  expect(screen.getByRole("checkbox", { name: "Stretch" })).not.toBeChecked();
+});
+
+test("incomplete week message", async () => {
+  setup([]);
+  server.use(
+    http.post("/api/ai/reviews/generate", () =>
+      HttpResponse.json({ error: { code: "invalid_date", message: "x" } }, { status: 400 }),
+    ),
+  );
+  renderWithProviders(<CoachPage />);
+  await userEvent.click(await screen.findByRole("button", { name: "Write last week's review" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Last week isn't over yet — try again after it ends.");
+});

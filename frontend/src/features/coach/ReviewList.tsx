@@ -1,4 +1,5 @@
 import { aiErrorMessage } from "../../api/aiErrors";
+import { ApiError } from "../../api/client";
 import { useGenerateReview, useReviews } from "./useAI";
 import styles from "./coach.module.css";
 
@@ -30,7 +31,9 @@ export function ReviewList() {
       </button>
       {generate.isError && (
         <p role="alert" className={styles.error}>
-          {aiErrorMessage(generate.error)}
+          {generate.error instanceof ApiError && generate.error.code === "invalid_date"
+            ? "Last week isn't over yet — try again after it ends."
+            : aiErrorMessage(generate.error)}
         </p>
       )}
       {reviews.isError && (

@@ -44,11 +44,13 @@ export function GoalPlanner() {
     const cats = categories.data ?? (await categories.refetch()).data ?? [];
     let count = 0;
     const remaining: RoutineDraft[] = [];
+    const remainingSel: boolean[] = [];
     for (let i = 0; i < drafts.length; i++) {
       const { category_name, why: _why, ...body } = drafts[i];
       void _why;
       if (!selected[i]) {
         remaining.push(drafts[i]);
+        remainingSel.push(false);
         continue;
       }
       const cat = cats.find((c) => c.name.toLowerCase() === (category_name ?? "").toLowerCase());
@@ -58,11 +60,12 @@ export function GoalPlanner() {
       } catch {
         setAddError("Couldn't add some routines. Try again.");
         remaining.push(drafts[i]);
+        remainingSel.push(true);
       }
     }
     setAdded(count);
     setDrafts(remaining);
-    setSelected(remaining.map(() => true));
+    setSelected(remainingSel);
   }
 
   return (
