@@ -1,9 +1,10 @@
 from datetime import UTC, date, datetime, time
 
+import pytest
 from sqlalchemy import func, select
 
-from app.core.errors import RateLimited
-from app.models import AIReview, NotificationLog
+from app.core.errors import RateLimited, ServiceUnavailable
+from app.models import AIReview, AIUsage, NotificationLog
 from app.models.enums import NotificationKind
 from app.services.reminders import run_tick
 from tests.conftest import test_settings
@@ -134,3 +135,35 @@ def test_weekly_review_skipped_when_rate_limited(db, clock, monkeypatch):
     llm = FakeLLMClient(text_replies=["x"])
     assert run_tick(db, clock, test_settings(), FakePushSender(), llm).review is False
     assert llm.calls == []
+
+
+class _UnavailableLLM:
+    def generate_text(self, **kw):
+        raise ServiceUnavailable(code="ai_unavailable", message="down")
+
+
+def test_reminder_logs_survive_crash_in_review_phase(db, clock, monkeypatch):
+    make_routine(db, reminder_time=time(9, 45))
+    make_push_subscription(db)
+    commits = []
+    real_commit = db.commit
+    monkeypatch.setattr(db, "commit", lambda: (commits.append(1), real_commit())[1])
+
+    class CrashingLLM:
+        def generate_text(self, **kw):
+            assert commits, "reminder log rows must be committed before the LLM call"
+            raise RuntimeError("boom")
+
+    fake = FakePushSender()
+    with pytest.raises(RuntimeError):
+        run_tick(db, clock, test_settings(), fake, CrashingLLM())
+    db.rollback()  # what a dying request does to uncommitted work
+    assert run_tick(db, clock, test_settings(), fake, None).reminders == 0
+    assert len(fake.sent) == 1
+
+
+def test_ai_outage_refunds_the_daily_call(db, clock):
+    make_routine(db)
+    assert run_tick(db, clock, test_settings(), None, _UnavailableLLM()).review is False
+    assert db.scalar(select(func.coalesce(func.sum(AIUsage.calls), 0))) == 0
+    assert db.scalar(select(func.count()).select_from(NotificationLog)) == 0

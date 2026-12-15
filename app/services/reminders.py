@@ -126,6 +126,10 @@ def run_tick(
             _log(db, NotificationKind.daily_summary, None, today)
             summary = True
 
+    # Exception to "services only flush": the pushes above are irreversible, so persist their
+    # log rows before the slow LLM call below can time out and roll them back.
+    db.commit()
+
     review = False
     if llm is not None and now.time() >= REVIEW_EARLIEST:
         period_start = week_start_for(today, week_start) - timedelta(days=7)
@@ -133,8 +137,10 @@ def run_tick(
             db.scalar(select(AIReview.id).where(AIReview.period_start == period_start)) is None
         ):
             try:
-                consume_ai_call(db, today, settings.ai_daily_cap)
-                generate_review(db, llm, period_start, settings_row, settings.ai_model)
+                # Savepoint: an AI failure also refunds the consumed call.
+                with db.begin_nested():
+                    consume_ai_call(db, today, settings.ai_daily_cap)
+                    generate_review(db, llm, period_start, settings_row, settings.ai_model)
             except (ServiceUnavailable, RateLimited):
                 pass
             else:
