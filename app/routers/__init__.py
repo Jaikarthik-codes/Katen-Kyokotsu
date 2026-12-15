@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.routers import auth, categories, entries, health, routines, settings, stats, today
+from app.routers import auth, categories, entries, health, journal, routines, settings, stats, today
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(health.router)
@@ -11,3 +11,4 @@ api_router.include_router(routines.router)
 api_router.include_router(entries.router)
 api_router.include_router(today.router)
 api_router.include_router(stats.router)
+api_router.include_router(journal.router)
