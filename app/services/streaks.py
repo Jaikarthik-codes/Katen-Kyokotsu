@@ -1,13 +1,21 @@
 """Pure streak calculations (spec section 7). No database access.
 
-Status is ignored: pauses are back-filled as skipped entries, so history counts.
+Status is ignored: pauses are back-filled as skipped entries on resume, and until then
+`entry_on` reads the unfilled days of an ongoing pause (or archive) as skipped too.
 """
 
 from collections.abc import Mapping
 from datetime import date, timedelta
 
 from app.models.enums import ScheduleType
-from app.services.rules import EntryView, RoutineRule, is_completed, is_scheduled, week_start_for
+from app.services.rules import (
+    EntryView,
+    RoutineRule,
+    entry_on,
+    is_completed,
+    is_scheduled,
+    week_start_for,
+)
 
 _DONE, _NEUTRAL, _BREAK = "done", "neutral", "break"
 
@@ -15,7 +23,7 @@ _DONE, _NEUTRAL, _BREAK = "done", "neutral", "break"
 def _day_outcome(rule: RoutineRule, entries: Mapping[date, EntryView], d: date, today: date) -> str:
     if not is_scheduled(rule, d):
         return _NEUTRAL
-    entry = entries.get(d)
+    entry = entry_on(rule, entries, d)
     if entry is not None and entry.skipped:
         return _NEUTRAL
     if is_completed(rule, entry):
@@ -37,7 +45,11 @@ def _week_outcome(
         return _DONE
     if week == week_start_for(today, week_start):
         return _NEUTRAL
-    if any((e := entries.get(d)) is not None and e.skipped for d in days if d >= rule.start_date):
+    if any(
+        (e := entry_on(rule, entries, d)) is not None and e.skipped
+        for d in days
+        if d >= rule.start_date
+    ):
         return _NEUTRAL
     return _BREAK
 

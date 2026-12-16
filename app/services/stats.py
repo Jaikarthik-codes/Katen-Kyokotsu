@@ -26,6 +26,7 @@ from app.services.rules import (
     is_completed,
     is_due,
     is_late,
+    paused_skip,
     rule_from_model,
     week_start_for,
 )
@@ -57,7 +58,8 @@ def day_stats(
     end: date,
     week_start: int,
 ) -> list[DayStat]:
-    """Per-day due/completed counts. History ignores status (pauses are back-filled skips)."""
+    """Per-day due/completed counts. History ignores status: pauses are back-filled skips, and
+    `is_due` reads the unfilled days of an ongoing pause or archive as skipped already."""
     history_rules = {rid: replace(r, status=RoutineStatus.active) for rid, r in rules.items()}
     result: list[DayStat] = []
     d = start
@@ -96,6 +98,8 @@ def heat_state(
     entries: Mapping[date, EntryView],
     week_start: int,
 ) -> HeatStateName:
+    if entry is None:
+        entry = paused_skip(rule, d)  # an ongoing pause or archive reads as skipped
     if entry is not None and entry.skipped:
         return "skipped"
     if is_completed(rule, entry):

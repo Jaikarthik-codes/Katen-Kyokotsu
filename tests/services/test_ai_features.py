@@ -3,8 +3,13 @@ from datetime import date
 import pytest
 
 from app.core.errors import AppError, RateLimited
-from app.models import AIReview, AIUsage, JournalEntry
-from app.services.ai.features import generate_review, plan_for_goal, quick_add
+from app.models import AIReview, AIUsage, JournalEntry, RoutineStatus
+from app.services.ai.features import (
+    build_review_input,
+    generate_review,
+    plan_for_goal,
+    quick_add,
+)
 from app.services.ai.usage import consume_ai_call
 from app.services.app_settings import get_app_settings
 from tests.factories import make_entry, make_routine
@@ -32,6 +37,17 @@ def test_review_prompt_has_aggregates(db):
     generate_review(db, fake, date(2026, 12, 7), get_app_settings(db), "m")
     user = fake.calls[0][1]
     assert "Meditate" in user and "43%" in user and "mood" in user.lower()
+
+
+def test_review_input_treats_paused_days_as_skipped(db):
+    r = make_routine(db, name="Meditate", status=RoutineStatus.paused, paused_at=date(2026, 12, 10))
+    for day in (7, 8, 9):
+        make_entry(db, r, date(2026, 12, day), done=True)
+    make_routine(db, name="Gym", status=RoutineStatus.paused, paused_at=date(2026, 12, 3))
+    data = build_review_input(db, date(2026, 12, 7), get_app_settings(db))
+    assert data.overall_percent == 100
+    # Gym had nothing due all week, so it is left out rather than reported as 0%.
+    assert data.routines == [{"name": "Meditate", "percent": 100, "streak": 3}]
 
 
 def test_generate_review_upserts_and_truncates(db):

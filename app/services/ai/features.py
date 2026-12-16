@@ -104,6 +104,8 @@ def build_review_input(
             {r.id: rules[r.id]}, {r.id: entries[r.id]}, period_start, period_end, week_start
         )
         due = sum(s.due for s in week)
+        if due == 0:
+            continue  # nothing due (e.g. paused all week): leave it out rather than say 0%
         done = sum(s.completed for s in week)
         per_routine.append(
             {

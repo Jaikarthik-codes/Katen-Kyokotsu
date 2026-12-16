@@ -15,6 +15,7 @@ from app.schemas.today import (
 from app.services.entries import entry_out, load_entries
 from app.services.rules import (
     completions_in_week_before,
+    is_active_on,
     is_completed,
     is_due,
     is_late,
@@ -28,11 +29,15 @@ GROUP_ORDER = (TimeOfDay.morning, TimeOfDay.afternoon, TimeOfDay.evening, TimeOf
 
 def build_today(db: Session, d: date, week_start: int) -> TodayOut:
     with_entry = select(Entry.routine_id).where(Entry.date == d)
+    # A past day also lists routines paused after it: they were active then (see is_active_on).
+    active_on_d = (Routine.status == RoutineStatus.active) | (
+        (Routine.status == RoutineStatus.paused) & (Routine.paused_at > d)
+    )
     routines = list(
         db.scalars(
             select(Routine)
             .where(Routine.start_date <= d)
-            .where((Routine.status == RoutineStatus.active) | Routine.id.in_(with_entry))
+            .where(active_on_d | Routine.id.in_(with_entry))
             .order_by(Routine.position, Routine.created_at)
         )
     )
@@ -67,7 +72,7 @@ def build_today(db: Session, d: date, week_start: int) -> TodayOut:
             week_progress=week_progress,
         )
         item_due = is_due(rule, entries, d, week_start)
-        if is_tpw and routine.status == RoutineStatus.active and not item.skipped and not item_due:
+        if is_tpw and is_active_on(rule, d) and not item.skipped and not item_due:
             goal_met.append(item)
             continue
         if item_due:

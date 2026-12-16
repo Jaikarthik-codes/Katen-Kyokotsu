@@ -119,3 +119,31 @@ def test_weekly_best_streak():
         date(2026, 12, 9),
     )
     assert best_streak(weekly_rule(), e, MON, 0) == 2
+
+
+def test_pause_does_not_break_the_streak():
+    # Done Dec 1-9, paused since Dec 10: Dec 10-14 read as skipped, like the back-fill on resume.
+    e = done_days(*[date(2026, 12, d) for d in range(1, 10)])
+    for status in (RoutineStatus.paused, RoutineStatus.archived):
+        r = rule(status=status, paused_at=date(2026, 12, 10))
+        assert current_streak(r, e, MON, 0) == 9
+        assert best_streak(r, e, MON, 0) == 9
+
+
+def test_weekly_pause_makes_the_week_neutral():
+    r = rule(
+        schedule_type=ScheduleType.times_per_week,
+        times_per_week=2,
+        start_date=date(2026, 11, 23),
+        status=RoutineStatus.paused,
+        paused_at=date(2026, 12, 9),
+    )
+    # Weeks of Nov 23 and Nov 30 met; the week of Dec 7 had one completion, then the pause.
+    e = done_days(
+        date(2026, 11, 23),
+        date(2026, 11, 24),
+        date(2026, 11, 30),
+        date(2026, 12, 2),
+        date(2026, 12, 7),
+    )
+    assert current_streak(r, e, MON, 0) == 2

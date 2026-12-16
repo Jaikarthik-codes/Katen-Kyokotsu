@@ -104,6 +104,17 @@ def test_paused_and_skipped_are_not_due():
     assert is_due(rule(), {MON: EntryView(MON, skipped=True)}, MON, 0) is False
 
 
+def test_paused_routine_was_due_before_its_pause():
+    r = rule(status=RoutineStatus.paused, paused_at=MON)
+    assert is_due(r, {}, MON - timedelta(1), 0) is True
+    assert is_due(r, {}, MON, 0) is False
+
+
+def test_archived_routine_is_never_due():
+    r = rule(status=RoutineStatus.archived, paused_at=MON)
+    assert is_due(r, {}, MON - timedelta(1), 0) is False
+
+
 def test_week_start_for_sunday_start():
     assert week_start_for(date(2026, 12, 16), 6) == date(2026, 12, 13)
     assert week_start_for(date(2026, 12, 13), 6) == date(2026, 12, 13)

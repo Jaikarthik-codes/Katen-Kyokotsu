@@ -20,6 +20,7 @@ class RoutineRule:
     times_per_week: int | None
     start_date: date
     status: RoutineStatus
+    paused_at: date | None = None  # set while paused or archived (the stretch's first day)
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ def rule_from_model(r: Routine) -> RoutineRule:
         times_per_week=r.times_per_week,
         start_date=r.start_date,
         status=r.status,
+        paused_at=r.paused_at,
     )
 
 
@@ -97,6 +99,28 @@ def is_scheduled(rule: RoutineRule, d: date) -> bool:
     return True
 
 
+def is_active_on(rule: RoutineRule, d: date) -> bool:
+    """Whether the routine was active on day d: it is active now, or it was paused after d.
+    Archived routines stay out of the daily views."""
+    if rule.status == RoutineStatus.active:
+        return True
+    return rule.status == RoutineStatus.paused and rule.paused_at is not None and d < rule.paused_at
+
+
+def paused_skip(rule: RoutineRule, d: date) -> EntryView | None:
+    """The skipped entry that resume/unarchive will back-fill for d: a scheduled day on or after
+    paused_at. History reads it already, so an ongoing pause or archive stays neutral."""
+    if rule.paused_at is not None and d >= rule.paused_at and is_scheduled(rule, d):
+        return EntryView(d, skipped=True)
+    return None
+
+
+def entry_on(rule: RoutineRule, entries: Mapping[date, EntryView], d: date) -> EntryView | None:
+    """The entry for d as history sees it: the stored one, else the pending pause back-fill."""
+    entry = entries.get(d)
+    return entry if entry is not None else paused_skip(rule, d)
+
+
 def completions_in_week_before(
     rule: RoutineRule, entries: Mapping[date, EntryView], d: date, week_start: int
 ) -> int:
@@ -110,9 +134,9 @@ def completions_in_week_before(
 
 
 def is_due(rule: RoutineRule, entries: Mapping[date, EntryView], d: date, week_start: int) -> bool:
-    if rule.status != RoutineStatus.active or not is_scheduled(rule, d):
+    if not is_active_on(rule, d) or not is_scheduled(rule, d):
         return False
-    entry = entries.get(d)
+    entry = entry_on(rule, entries, d)
     if entry is not None and entry.skipped:
         return False
     if rule.schedule_type == ScheduleType.times_per_week:

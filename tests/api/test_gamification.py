@@ -1,7 +1,7 @@
 from datetime import date, time, timedelta
 
 from app.models import Badge
-from app.models.enums import RoutineType
+from app.models.enums import RoutineStatus, RoutineType
 from tests.factories import make_entry, make_routine
 
 
@@ -59,6 +59,22 @@ def test_perfect_week(unlocked_client, db):
 def test_perfect_week_not_before_week_ends(unlocked_client, db):
     r = make_routine(db, start_date=date(2026, 12, 14))
     assert "perfect_week" not in _codes(_put(unlocked_client, r, "2026-12-14", done=True))
+
+
+def test_paused_routine_does_not_block_perfect_day(unlocked_client, db):
+    a = make_routine(db, name="A")
+    make_routine(db, name="B", status=RoutineStatus.paused, paused_at=date(2026, 12, 10))
+    assert "perfect_day" in _codes(_put(unlocked_client, a, "2026-12-14", done=True))
+
+
+def test_pause_mid_week_still_allows_perfect_week(unlocked_client, db):
+    a = make_routine(db, name="A", start_date=date(2026, 12, 7))
+    b = make_routine(db, name="B", status=RoutineStatus.paused, paused_at=date(2026, 12, 9))
+    for i in range(6):
+        make_entry(db, a, date(2026, 12, 7) + timedelta(days=i), done=True)
+    for day in (7, 8):
+        make_entry(db, b, date(2026, 12, day), done=True)
+    assert "perfect_week" in _codes(_put(unlocked_client, a, "2026-12-13", done=True))
 
 
 def test_completions_100(unlocked_client, db):

@@ -84,3 +84,30 @@ def test_week_goal_met_section(unlocked_client, db, clock):
     body = unlocked_client.get("/api/today").json()
     assert [i["routine"]["id"] for i in body["week_goal_met"]] == [str(r.id)]
     assert body["groups"] == [] and body["progress"]["due"] == 0
+
+
+def test_past_date_shows_routine_paused_later(unlocked_client, db):
+    make_routine(db, name="Later", status=RoutineStatus.paused, paused_at=date(2026, 12, 13))
+    body = unlocked_client.get("/api/today?date=2026-12-12").json()
+    assert [i["routine"]["name"] for g in body["groups"] for i in g["items"]] == ["Later"]
+    assert body["progress"] == {"due": 1, "completed": 0, "percent": 0}
+    paused_day = unlocked_client.get("/api/today?date=2026-12-13").json()
+    assert paused_day["groups"] == [] and paused_day["progress"]["due"] == 0
+
+
+def test_past_week_goal_met_for_routine_paused_later(unlocked_client, db):
+    r = make_routine(
+        db,
+        schedule_type=ScheduleType.times_per_week,
+        times_per_week=1,
+        status=RoutineStatus.paused,
+        paused_at=date(2026, 12, 13),
+    )
+    make_entry(db, r, date(2026, 12, 10), done=True)
+    body = unlocked_client.get("/api/today?date=2026-12-11").json()
+    assert [i["routine"]["id"] for i in body["week_goal_met"]] == [str(r.id)]
+
+
+def test_archived_routine_stays_out_of_past_days(unlocked_client, db):
+    make_routine(db, status=RoutineStatus.archived, paused_at=date(2026, 12, 13))
+    assert unlocked_client.get("/api/today?date=2026-12-12").json()["groups"] == []
