@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
-import { captureWrites } from "../../test/fixtures";
+import { captureWrites, SETTINGS_FIXTURE } from "../../test/fixtures";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { SettingsPage } from "./SettingsPage";
@@ -117,8 +117,39 @@ test("reminders toggle, daily summary and test notification", async () => {
   await userEvent.click(await screen.findByRole("checkbox", { name: "Routine reminders" }));
   await waitFor(() => expect(patches).toEqual([{ reminders_enabled: true }]));
   await userEvent.click(screen.getByRole("checkbox", { name: "Daily summary" }));
-  await waitFor(() => expect(patches).toContainEqual({ daily_summary_time: "20:00" }));
+  await waitFor(() => expect(patches).toContainEqual({ daily_summary_time: "21:30" }));
   await userEvent.click(screen.getByRole("button", { name: "Send test" }));
   await waitFor(() => expect(tests).toHaveLength(1));
   expect(await screen.findByText("Test sent")).toBeInTheDocument();
+});
+
+test("daily summary time saves once, with the final value, when the field is left", async () => {
+  const patches = setupSettingsApi({ ...SETTINGS_FIXTURE, daily_summary_time: "21:30:00" }, { patchDelayMs: 50 });
+  renderWithProviders(<SettingsPage />);
+  const input = await screen.findByLabelText("Daily summary time");
+  expect(input).toHaveValue("21:30");
+  await userEvent.click(input);
+  // A time field reports every intermediate value while it is being edited.
+  fireEvent.change(input, { target: { value: "02:30" } });
+  fireEvent.change(input, { target: { value: "07:30" } });
+  fireEvent.change(input, { target: { value: "07:45" } });
+  expect(input).toHaveValue("07:45");
+  expect(patches).toEqual([]);
+  await userEvent.tab();
+  await waitFor(() => expect(screen.getByLabelText("Daily summary time")).toBeDisabled());
+  await waitFor(() => expect(screen.getByLabelText("Daily summary time")).toBeEnabled());
+  expect(patches).toEqual([{ daily_summary_time: "07:45" }]);
+  expect(screen.getByLabelText("Daily summary time")).toHaveValue("07:45");
+});
+
+test("a failed summary time save puts the saved time back", async () => {
+  setupSettingsApi({ ...SETTINGS_FIXTURE, daily_summary_time: "21:30:00" });
+  server.use(http.patch("/api/settings", () => HttpResponse.error()));
+  renderWithProviders(<SettingsPage />);
+  const input = await screen.findByLabelText("Daily summary time");
+  await userEvent.click(input);
+  fireEvent.change(input, { target: { value: "06:15" } });
+  await userEvent.tab();
+  expect(await screen.findByText("Couldn't save. Check your connection.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Daily summary time")).toHaveValue("21:30");
 });

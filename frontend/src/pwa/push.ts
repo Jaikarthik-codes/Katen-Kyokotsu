@@ -12,6 +12,24 @@ export function pushSupported(): boolean {
   );
 }
 
+/** iPhone and iPad offer web push only to the app opened from the Home Screen, not to a Safari tab. */
+export function iosNeedsHomeScreen(): boolean {
+  if (typeof navigator === "undefined" || typeof window === "undefined") return false;
+  const ios =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone =
+    window.matchMedia?.("(display-mode: standalone)").matches === true ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return ios && !standalone;
+}
+
+/** Whether this browser currently holds a push subscription for the app. */
+export async function isPushSubscribed(): Promise<boolean> {
+  if (!pushSupported()) return false;
+  const registration = await navigator.serviceWorker.getRegistration();
+  return !!(await registration?.pushManager.getSubscription());
+}
+
 export function urlBase64ToUint8Array(s: string): Uint8Array<ArrayBuffer> {
   const padded = s + "=".repeat((4 - (s.length % 4)) % 4);
   const raw = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));

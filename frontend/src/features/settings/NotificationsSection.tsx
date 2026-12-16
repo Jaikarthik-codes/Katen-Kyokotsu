@@ -1,52 +1,93 @@
 import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../components/Toast";
-import { pushSupported, subscribeToPush, unsubscribeFromPush } from "../../pwa/push";
+import { iosNeedsHomeScreen, isPushSubscribed, pushSupported, subscribeToPush, unsubscribeFromPush } from "../../pwa/push";
 import { useSendTestPush, useSettings, useUpdateSettings, type SettingsPatch } from "./useSettings";
 import styles from "./settings.module.css";
 
-const DEFAULT_SUMMARY_TIME = "20:00";
+// The backend's default summary time.
+const DEFAULT_SUMMARY_TIME = "21:30";
+const IOS_PUSH_HELP =
+  "On iPhone, add this app to your Home Screen first (Share → Add to Home Screen), then open it from there to turn on notifications.";
+const pushStatusKey = ["push", "subscribed"] as const;
+
+/** Edits a local draft and saves once, when the field is left (or Enter is pressed). */
+function SummaryTimeInput({
+  saved,
+  disabled,
+  onSave,
+}: {
+  saved: string;
+  disabled: boolean;
+  onSave: (time: string, revert: () => void) => void;
+}) {
+  const [draft, setDraft] = useState(saved);
+  const commit = () => {
+    if (!draft) setDraft(saved);
+    else if (draft !== saved) onSave(draft, () => setDraft(saved));
+  };
+  return (
+    <input
+      type="time"
+      aria-label="Daily summary time"
+      value={draft}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+    />
+  );
+}
 
 export function NotificationsSection() {
   const { data: settings } = useSettings();
   const update = useUpdateSettings();
   const test = useSendTestPush();
   const toast = useToast();
+  const qc = useQueryClient();
+  const canPush = pushSupported();
+  const subscribed = useQuery({ queryKey: pushStatusKey, queryFn: isPushSubscribed, enabled: canPush });
   const [busy, setBusy] = useState(false);
   const [deviceMsg, setDeviceMsg] = useState<string | null>(null);
   if (!settings) return null;
 
-  const save = (patch: SettingsPatch) =>
-    update.mutate(patch, { onError: () => toast.show("Couldn't save. Check your connection.") });
+  const save = (patch: SettingsPatch, onError?: () => void) =>
+    update.mutate(patch, {
+      onError: () => {
+        onError?.();
+        toast.show("Couldn't save. Check your connection.");
+      },
+    });
 
-  const enableHere = async () => {
+  // Success shows in the subscription status line; only problems need a message.
+  const changeDevice = async (change: () => Promise<string | null>, failure: string) => {
     setBusy(true);
+    setDeviceMsg(null);
     try {
+      setDeviceMsg(await change());
+    } catch {
+      setDeviceMsg(failure);
+    } finally {
+      setBusy(false);
+      void qc.invalidateQueries({ queryKey: pushStatusKey });
+    }
+  };
+
+  const enableHere = () =>
+    changeDevice(async () => {
       const result = await subscribeToPush();
-      setDeviceMsg(
-        result === "subscribed"
-          ? "Notifications are on for this device."
-          : result === "denied"
-            ? "Notifications are blocked. Allow them in your browser settings."
-            : "This browser can't receive notifications.",
-      );
-    } catch {
-      setDeviceMsg("Couldn't turn on notifications. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
+      if (result === "denied") return "Notifications are blocked. Allow them in your browser settings.";
+      if (result === "unsupported") return "This browser can't receive notifications.";
+      return null;
+    }, "Couldn't turn on notifications. Try again.");
 
-  const disableHere = async () => {
-    setBusy(true);
-    try {
+  const disableHere = () =>
+    changeDevice(async () => {
       await unsubscribeFromPush();
-      setDeviceMsg("Notifications are off for this device.");
-    } catch {
-      setDeviceMsg("Couldn't turn off notifications. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
+      return null;
+    }, "Couldn't turn off notifications. Try again.");
 
   const sendTest = () =>
     test.mutate(undefined, {
@@ -55,22 +96,31 @@ export function NotificationsSection() {
       onError: () => toast.show("Couldn't send the test."),
     });
 
-  const summaryOn = settings.daily_summary_time !== null;
+  const savedTime = settings.daily_summary_time?.slice(0, 5);
 
   return (
     <section className={styles.section} aria-labelledby="notif-h">
       <h2 id="notif-h">Notifications</h2>
-      {pushSupported() ? (
-        <div className={styles.row}>
-          <button type="button" className={styles.secondary} disabled={busy} onClick={enableHere}>
-            Enable on this device
-          </button>
-          <button type="button" className={styles.secondary} disabled={busy} onClick={disableHere}>
-            Disable on this device
-          </button>
-        </div>
+      {canPush ? (
+        <>
+          {subscribed.data !== undefined && (
+            <p className={styles.muted} role="status">
+              {subscribed.data ? "Notifications are on for this device." : "Notifications are off for this device."}
+            </p>
+          )}
+          <div className={styles.row}>
+            <button type="button" className={styles.secondary} disabled={busy} onClick={enableHere}>
+              Enable on this device
+            </button>
+            <button type="button" className={styles.secondary} disabled={busy} onClick={disableHere}>
+              Disable on this device
+            </button>
+          </div>
+        </>
       ) : (
-        <p className={styles.muted}>This browser doesn't support push notifications.</p>
+        <p className={styles.muted}>
+          {iosNeedsHomeScreen() ? IOS_PUSH_HELP : "This browser doesn't support push notifications."}
+        </p>
       )}
       {deviceMsg && (
         <p className={styles.muted} role="status">
@@ -90,18 +140,18 @@ export function NotificationsSection() {
         <label className={styles.check}>
           <input
             type="checkbox"
-            checked={summaryOn}
+            checked={savedTime !== undefined}
             disabled={update.isPending}
             onChange={(e) => save({ daily_summary_time: e.target.checked ? DEFAULT_SUMMARY_TIME : null })}
           />
           Daily summary
         </label>
-        {summaryOn && (
-          <input
-            type="time"
-            aria-label="Daily summary time"
-            value={settings.daily_summary_time?.slice(0, 5) ?? DEFAULT_SUMMARY_TIME}
-            onChange={(e) => e.target.value && save({ daily_summary_time: e.target.value })}
+        {savedTime !== undefined && (
+          <SummaryTimeInput
+            key={savedTime}
+            saved={savedTime}
+            disabled={update.isPending}
+            onSave={(time, revert) => save({ daily_summary_time: time }, revert)}
           />
         )}
       </div>
