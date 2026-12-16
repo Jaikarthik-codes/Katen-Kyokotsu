@@ -1,6 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
 import type { Journal } from "../../api/types";
 import { TODAY_FIXTURE } from "../../test/fixtures";
@@ -79,4 +79,26 @@ test("previous day loads that date", async () => {
   await screen.findByRole("radio", { name: "Great" });
   await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
   await waitFor(() => expect(dates).toContain("2026-12-13"));
+});
+
+test("switching days keeps the shown entry until the other day loads, then shows that day's", async () => {
+  setup(SAVED);
+  server.use(
+    http.get("/api/journal", () => HttpResponse.json([])),
+    http.get("/api/journal/:date", async ({ params }) => {
+      if (params.date !== "2026-12-13") return HttpResponse.json(SAVED);
+      await delay(50);
+      return HttpResponse.json({ date: "2026-12-13", mood: 2, energy: null, sleep_hours: null, note: "Rough day" });
+    }),
+  );
+  renderWithProviders(<JournalPage />);
+  expect(await screen.findByLabelText("Note")).toHaveValue("Slept well");
+  await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+  expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+  const header = () => within(screen.getByRole("heading", { name: "Journal" }).parentElement!);
+  expect(header().getByText("Monday, 14 December")).toBeInTheDocument();
+  expect(screen.getByLabelText("Note")).toHaveValue("Slept well");
+  expect(await header().findByText("Sunday, 13 December")).toBeInTheDocument();
+  expect(screen.getByLabelText("Note")).toHaveValue("Rough day");
+  expect(screen.getByRole("radio", { name: "Bad", checked: true })).toBeInTheDocument();
 });

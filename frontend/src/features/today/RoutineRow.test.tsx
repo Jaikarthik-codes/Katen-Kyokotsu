@@ -28,6 +28,17 @@ test("routineMeta for each type", () => {
   expect(routineMeta(makeItem(wake, { entry: midnight, completed: true }))).toBe("Done at 12:10 AM");
 });
 
+test("streak chip counts days for daily routines and weeks for times-per-week routines", () => {
+  const gym = makeRoutine({ id: "g", name: "Gym", schedule_type: "times_per_week", times_per_week: 3 });
+  const { unmount } = renderWithProviders(
+    <RoutineRow item={makeItem(gym, { streak: 3, week_progress: { done: 1, target: 3 } })} date={DATE} isCurrentDay />,
+  );
+  expect(screen.getByLabelText("3 week streak")).toHaveTextContent("3");
+  unmount();
+  renderWithProviders(<RoutineRow item={makeItem(water, { streak: 3 })} date={DATE} isCurrentDay />);
+  expect(screen.getByLabelText("3 day streak")).toHaveTextContent("3");
+});
+
 test("done check shows Undo and sends done:false", async () => {
   const calls = captureWrites("put", "/api/entries/:rid/:date", () => HttpResponse.json(writeResult({ routine_id: "c" })));
   const c = makeRoutine({ id: "c", name: "Stretch" });

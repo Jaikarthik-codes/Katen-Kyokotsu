@@ -67,6 +67,23 @@ test("month toggle refetches", async () => {
   expect(periods[0]).toBe("week");
 });
 
+test("routine streaks are counted in weeks for times-per-week routines", async () => {
+  setup();
+  const med = makeRoutine({ id: "r-med", name: "Meditate" });
+  const gym = makeRoutine({ id: "r-gym", name: "Gym", schedule_type: "times_per_week", times_per_week: 3 });
+  server.use(
+    http.get("/api/routines", () => HttpResponse.json([med, gym])),
+    http.get("/api/stats/routines/r-gym", () =>
+      HttpResponse.json({ routine_id: "r-gym", current_streak: 2, best_streak: 4, completion_rate_30d: 60, total_completions: 9, heatmap: [] }),
+    ),
+  );
+  renderWithProviders(<StatsPage />);
+  const gymLink = await screen.findByRole("link", { name: /Gym/ });
+  await waitFor(() => expect(gymLink).toHaveTextContent("2 week streak"));
+  expect(screen.getByRole("link", { name: /Meditate/ })).toHaveTextContent("5 day streak");
+  await screen.findByText("First step");
+});
+
 test("routine streaks link to detail and badges are listed", async () => {
   setup();
   renderWithProviders(<StatsPage />);

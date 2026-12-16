@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { DayStat, HeatState } from "../../api/types";
+import type { DayStat, HeatState, Routine } from "../../api/types";
 import { Heatmap } from "../../components/Heatmap";
 import { addDays, isoRange } from "../../lib/dates";
+import { streakLabel, streakUnitOf } from "../../lib/streaks";
 import { BadgeGrid } from "../gamification/BadgeGrid";
 import { LevelCard } from "../gamification/LevelCard";
 import { useGamification } from "../gamification/useGamification";
@@ -21,13 +22,15 @@ function stateOf(s: DayStat | undefined): HeatState {
   return "missed";
 }
 
-function RoutineStreak({ id, name }: { id: string; name: string }) {
-  const { data } = useRoutineStats(id);
+function RoutineStreak({ routine }: { routine: Routine }) {
+  const { data } = useRoutineStats(routine.id);
   return (
     <li>
-      <Link to={`/routines/${id}`}>
-        <span>{name}</span>
-        <span className={styles.muted}>{data ? `${data.current_streak} day streak` : "…"}</span>
+      <Link to={`/routines/${routine.id}`}>
+        <span>{routine.name}</span>
+        <span className={styles.muted}>
+          {data ? streakLabel(data.current_streak, streakUnitOf(routine.schedule_type)) : "…"}
+        </span>
       </Link>
     </li>
   );
@@ -77,7 +80,7 @@ export function StatsPage() {
         <h2 className={styles.cardTitle}>Routines</h2>
         <ul className={styles.list}>
           {(routines.data ?? []).map((r) => (
-            <RoutineStreak key={r.id} id={r.id} name={r.name} />
+            <RoutineStreak key={r.id} routine={r} />
           ))}
         </ul>
       </section>
