@@ -86,7 +86,7 @@
 
 .backToday {
   padding: 0 16px;
-  color: var(--accent);
+  color: var(--accent-text);
   background: transparent;
   border: 1px solid var(--accent);
   border-radius: var(--radius);
