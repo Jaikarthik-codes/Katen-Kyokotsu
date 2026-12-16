@@ -1,6 +1,8 @@
 import json
+import logging
 from dataclasses import dataclass
 from typing import Literal, Protocol
+from urllib.parse import urlsplit
 
 from fastapi import Depends
 from pywebpush import WebPushException, webpush
@@ -10,6 +12,8 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.errors import ServiceUnavailable
 from app.models.push_subscription import PushSubscription
+
+logger = logging.getLogger(__name__)
 
 PushOutcome = Literal["sent", "gone", "failed"]
 
@@ -38,10 +42,22 @@ class WebPushSender:
             )
         except WebPushException as exc:
             status = getattr(exc.response, "status_code", None)
-            return "gone" if status in (404, 410) else "failed"
-        except Exception:
+            if status in (404, 410):
+                logger.info("Push subscription gone (HTTP %s) at %s", status, _host(sub))
+                return "gone"
+            logger.warning(
+                "Push send failed: %s (HTTP %s) at %s", type(exc).__name__, status, _host(sub)
+            )
+            return "failed"
+        except Exception as exc:
+            logger.warning("Push send failed: %s at %s", type(exc).__name__, _host(sub))
             return "failed"
         return "sent"
+
+
+def _host(sub: PushSubscription) -> str | None:
+    """The push service's host only: the endpoint path identifies the device."""
+    return urlsplit(sub.endpoint).hostname
 
 
 def get_push_sender(settings: Settings = Depends(get_settings)) -> PushSender:

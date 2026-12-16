@@ -1,3 +1,4 @@
+import logging
 from types import SimpleNamespace
 
 import pytest
@@ -39,3 +40,28 @@ def test_webpush_exception_status(monkeypatch, status, expected):
 
     monkeypatch.setattr(push, "webpush", boom)
     assert _sender().send(SUB, {}) == expected
+
+
+def test_failures_are_logged_without_secrets(monkeypatch, caplog):
+    def boom(**kw):
+        raise WebPushException("x", response=SimpleNamespace(status_code=500))
+
+    monkeypatch.setattr(push, "webpush", boom)
+    with caplog.at_level(logging.INFO, logger="app.services.push"):
+        _sender().send(SUB, {"title": "secret payload"})
+    [record] = caplog.records
+    message = record.getMessage()
+    assert record.levelno == logging.WARNING
+    assert "WebPushException" in message and "500" in message and "push.example" in message
+    for secret in ("priv", "secret payload", "/abc", "a@b.c"):
+        assert secret not in message.replace("push.example", "")
+
+
+def test_unexpected_send_error_is_logged(monkeypatch, caplog):
+    def boom(**kw):
+        raise requests.exceptions.Timeout()
+
+    monkeypatch.setattr(push, "webpush", boom)
+    with caplog.at_level(logging.WARNING, logger="app.services.push"):
+        assert _sender().send(SUB, {}) == "failed"
+    assert "Timeout" in caplog.records[0].getMessage()
