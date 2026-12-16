@@ -1,3 +1,4 @@
+import logging
 import os
 from typing import Any, Protocol
 
@@ -7,7 +8,24 @@ from fastapi import Depends, Request
 from app.core.config import Settings, get_settings
 from app.core.errors import ServiceUnavailable
 
+logger = logging.getLogger(__name__)
+
 TOOL_NAME = "submit_result"
+# Thinking stays adaptive: newer models reject `thinking: {"type": "disabled"}`. Low effort keeps
+# it short, so a reply fits the timeout and its thinking leaves room in max_tokens.
+EFFORT = "low"
+
+
+class AIUnavailable(ServiceUnavailable):
+    """503 ai_unavailable. `billable` says whether the gateway billed the failed call (it answered,
+    but unusably). It decides whether the daily cap refunds the call (R20) and is never part of
+    the error response."""
+
+    def __init__(
+        self, *, billable: bool, message: str = "AI is temporarily unavailable. Try again later."
+    ) -> None:
+        super().__init__(code="ai_unavailable", message=message)
+        self.billable = billable
 
 
 class LLMClient(Protocol):
@@ -16,14 +34,11 @@ class LLMClient(Protocol):
     def generate_text(self, *, system: str, user: str, max_tokens: int) -> str: ...
 
 
-def _unavailable(
-    message: str = "AI is temporarily unavailable. Try again later.",
-) -> ServiceUnavailable:
-    return ServiceUnavailable(code="ai_unavailable", message=message)
-
-
 class GatewayLLMClient:
-    """Anthropic SDK pointed at the Vercel AI Gateway. Any failure becomes 503 ai_unavailable."""
+    """Anthropic SDK pointed at the Vercel AI Gateway. Any failure becomes AIUnavailable (503).
+
+    Logs carry the exception class, HTTP status and stop_reason only: never keys, prompts or
+    replies."""
 
     def __init__(self, api_key: str, base_url: str, model: str, timeout_s: float = 20.0) -> None:
         self._model = model
@@ -35,11 +50,21 @@ class GatewayLLMClient:
 
     def _create(self, **kwargs: Any) -> anthropic.types.Message:
         try:
-            message = self._client.messages.create(model=self._model, **kwargs)
-        except anthropic.APIError as exc:  # status, connection and timeout errors
-            raise _unavailable() from exc
+            message = self._client.messages.create(
+                model=self._model, output_config={"effort": EFFORT}, **kwargs
+            )
+        except anthropic.APIStatusError as exc:  # refused or failed upstream: nothing billed
+            logger.warning("AI call failed: %s (HTTP %s)", type(exc).__name__, exc.status_code)
+            raise AIUnavailable(billable=False) from exc
+        except anthropic.APIConnectionError as exc:  # no answer at all, timeouts included
+            logger.warning("AI call failed: %s", type(exc).__name__)
+            raise AIUnavailable(billable=False) from exc
+        except anthropic.APIError as exc:  # an answer the SDK could not read
+            logger.warning("AI call failed: %s", type(exc).__name__)
+            raise AIUnavailable(billable=True) from exc
         if message.stop_reason in ("max_tokens", "refusal"):
-            raise _unavailable()
+            logger.warning("AI reply unusable: stop_reason=%s", message.stop_reason)
+            raise AIUnavailable(billable=True)
         return message
 
     def generate_json(self, *, system: str, user: str, schema: dict, max_tokens: int) -> dict:
@@ -65,7 +90,8 @@ class GatewayLLMClient:
                 and isinstance(block.input, dict)
             ):
                 return block.input
-        raise _unavailable()
+        logger.warning("AI reply had no %s call (stop_reason=%s)", TOOL_NAME, message.stop_reason)
+        raise AIUnavailable(billable=True)
 
     def generate_text(self, *, system: str, user: str, max_tokens: int) -> str:
         message = self._create(
@@ -73,7 +99,8 @@ class GatewayLLMClient:
         )
         text = "".join(b.text for b in message.content if b.type == "text").strip()
         if not text:
-            raise _unavailable()
+            logger.warning("AI reply had no text (stop_reason=%s)", message.stop_reason)
+            raise AIUnavailable(billable=True)
         return text
 
 
@@ -84,5 +111,5 @@ def get_llm_client(request: Request, settings: Settings = Depends(get_settings))
         or settings.ai_gateway_api_key
     )
     if not api_key:
-        raise _unavailable("AI is not configured")
+        raise AIUnavailable(billable=False, message="AI is not configured")
     return GatewayLLMClient(api_key, settings.ai_gateway_base_url, settings.ai_model)

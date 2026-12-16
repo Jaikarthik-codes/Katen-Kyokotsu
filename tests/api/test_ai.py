@@ -1,6 +1,7 @@
 from datetime import date
 
 from app.models import AIReview, AIUsage
+from app.services.ai import client as ai_client
 from app.services.ai.client import get_llm_client
 from tests.fakes import FakeLLMClient
 
@@ -109,3 +110,50 @@ def test_incomplete_week_rejected(unlocked_client, app_overrides):
 
 def test_ai_requires_unlock(client):
     assert client.post("/api/ai/quick-add", json={"text": "x"}).status_code == 401
+
+
+class _FailingLLM:
+    def __init__(self, *, billable: bool) -> None:
+        self.billable = billable
+
+    def _fail(self, **kw):
+        raise ai_client.AIUnavailable(billable=self.billable)
+
+    generate_json = generate_text = _fail
+
+
+def _calls_after_request(db) -> int:
+    db.rollback()  # what the request's own session does with uncommitted work
+    usage = db.query(AIUsage).one_or_none()
+    return 0 if usage is None else usage.calls
+
+
+def test_billable_ai_failure_keeps_the_daily_call(unlocked_client, app_overrides, db):
+    app_overrides(get_llm_client, _FailingLLM(billable=True))
+    r = unlocked_client.post("/api/ai/quick-add", json={"text": "x"})
+    assert r.status_code == 503
+    assert r.json()["error"] == {
+        "code": "ai_unavailable",
+        "message": "AI is temporarily unavailable. Try again later.",
+        "details": None,
+    }
+    assert _calls_after_request(db) == 1
+
+
+def test_unbillable_ai_failure_refunds_the_daily_call(unlocked_client, app_overrides, db):
+    app_overrides(get_llm_client, _FailingLLM(billable=False))
+    r = unlocked_client.post("/api/ai/plan", json={"goal": "get fit"})
+    assert r.status_code == 503 and "billable" not in r.text
+    assert _calls_after_request(db) == 0
+
+
+def test_unparseable_reply_keeps_the_daily_call(unlocked_client, app_overrides, db):
+    app_overrides(get_llm_client, FakeLLMClient(json_replies=[{"name": "x", "type": "count"}]))
+    assert unlocked_client.post("/api/ai/quick-add", json={"text": "x"}).status_code == 422
+    assert _calls_after_request(db) == 1
+
+
+def test_billable_review_failure_keeps_the_daily_call(unlocked_client, app_overrides, db):
+    app_overrides(get_llm_client, _FailingLLM(billable=True))
+    assert unlocked_client.post("/api/ai/reviews/generate", json={}).status_code == 503
+    assert _calls_after_request(db) == 1

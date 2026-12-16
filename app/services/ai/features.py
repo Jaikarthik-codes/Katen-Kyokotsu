@@ -21,10 +21,17 @@ from app.services.streaks import current_streak
 
 REVIEW_MAX_CHARS = 1200
 PLAN_MIN, PLAN_MAX = 3, 6
+# Headroom for every feature: adaptive thinking tokens count toward max_tokens.
+MAX_TOKENS = 4000
 
 
-def _unparseable(message: str = "The AI reply could not be understood. Try again.") -> AppError:
-    return AppError(422, "ai_unparseable", message)
+class AIUnparseable(AppError):
+    """422 ai_unparseable: the model answered, so the call was billed, but not usably."""
+
+    billable = True
+
+    def __init__(self, message: str = "The AI reply could not be understood. Try again.") -> None:
+        super().__init__(422, "ai_unparseable", message)
 
 
 def parse_draft(data: Any) -> RoutineDraft:
@@ -33,7 +40,7 @@ def parse_draft(data: Any) -> RoutineDraft:
         draft = RoutineDraft.model_validate(data)
         validate_routine_fields(draft.model_dump())
     except (ValidationError, AppError, ValueError, TypeError) as exc:
-        raise _unparseable() from exc
+        raise AIUnparseable() from exc
     return draft
 
 
@@ -42,7 +49,7 @@ def quick_add(llm: LLMClient, text: str, category_names: list[str]) -> RoutineDr
         system=prompts.QUICK_ADD_SYSTEM,
         user=prompts.quick_add_user(text, category_names),
         schema=prompts.routine_draft_schema(),
-        max_tokens=800,
+        max_tokens=MAX_TOKENS,
     )
     return parse_draft(data)
 
@@ -52,11 +59,11 @@ def plan_for_goal(llm: LLMClient, goal: str) -> list[RoutineDraft]:
         system=prompts.PLAN_SYSTEM,
         user=prompts.plan_user(goal),
         schema=prompts.plan_schema(),
-        max_tokens=3000,
+        max_tokens=MAX_TOKENS,
     )
     drafts = data.get("drafts") if isinstance(data, dict) else None
     if not isinstance(drafts, list) or not PLAN_MIN <= len(drafts) <= PLAN_MAX:
-        raise _unparseable()
+        raise AIUnparseable()
     return [parse_draft(d) for d in drafts]
 
 
@@ -152,7 +159,7 @@ def generate_review(
     """
     data = build_review_input(db, period_start, settings_row)
     text = llm.generate_text(
-        system=prompts.REVIEW_SYSTEM, user=prompts.review_user(data), max_tokens=700
+        system=prompts.REVIEW_SYSTEM, user=prompts.review_user(data), max_tokens=MAX_TOKENS
     )
     content = text.strip()[:REVIEW_MAX_CHARS]
     stats = asdict(data)

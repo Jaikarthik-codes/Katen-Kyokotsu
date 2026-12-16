@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -28,3 +28,12 @@ def consume_ai_call(db: Session, local_date: date, cap: int) -> None:
         )
     row.calls += 1
     db.flush()
+
+
+def refund_ai_call(db: Session, local_date: date) -> None:
+    """Give back one call counted for `local_date`: for failures the gateway did not bill (R20)."""
+    db.execute(
+        update(AIUsage)
+        .where(AIUsage.local_date == local_date, AIUsage.calls > 0)
+        .values(calls=AIUsage.calls - 1)
+    )

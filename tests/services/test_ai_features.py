@@ -4,6 +4,7 @@ import pytest
 
 from app.core.errors import AppError, RateLimited
 from app.models import AIReview, AIUsage, JournalEntry, RoutineStatus
+from app.services.ai import usage
 from app.services.ai.features import (
     build_review_input,
     generate_review,
@@ -69,6 +70,16 @@ def test_consume_ai_call(db):
     assert e.value.code == "ai_daily_limit"
 
 
+def test_refund_gives_back_one_call_but_never_goes_negative(db):
+    consume_ai_call(db, D, 2)
+    consume_ai_call(db, D, 2)
+    usage.refund_ai_call(db, D)
+    assert db.query(AIUsage).one().calls == 1
+    usage.refund_ai_call(db, D)
+    usage.refund_ai_call(db, D)
+    assert db.query(AIUsage).one().calls == 0
+
+
 def test_quick_add_prompt_lists_categories():
     fake = FakeLLMClient(
         json_replies=[
@@ -85,3 +96,24 @@ def test_plan_requires_3_to_6():
         plan_for_goal(FakeLLMClient(json_replies=[{"drafts": [d] * 7}]), "goal")
     assert e.value.code == "ai_unparseable"
     assert len(plan_for_goal(FakeLLMClient(json_replies=[{"drafts": [d] * 4}]), "goal")) == 4
+
+
+def test_every_feature_leaves_room_for_thinking(db):
+    # Adaptive thinking tokens count toward max_tokens, so each feature asks for 4000.
+    fake = FakeLLMClient(
+        json_replies=[
+            {"name": "Run", "type": "check"},
+            {"drafts": [{"name": "a", "type": "check"}] * 3},
+        ],
+        text_replies=[REVIEW],
+    )
+    quick_add(fake, "run", [])
+    plan_for_goal(fake, "goal")
+    generate_review(db, fake, date(2026, 12, 7), get_app_settings(db), "m")
+    assert fake.max_tokens == [4000, 4000, 4000]
+
+
+def test_unparseable_reply_is_billable():
+    with pytest.raises(AppError) as e:
+        quick_add(FakeLLMClient(json_replies=[{"name": "x", "type": "count"}]), "x", [])
+    assert e.value.code == "ai_unparseable" and e.value.billable is True

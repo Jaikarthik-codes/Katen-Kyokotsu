@@ -9,12 +9,12 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import Clock, local_now
 from app.core.config import Settings
-from app.core.errors import RateLimited, ServiceUnavailable
+from app.core.errors import RateLimited
 from app.models import AIReview, NotificationLog, Routine
 from app.models.enums import NotificationKind, RoutineStatus
-from app.services.ai.client import LLMClient
+from app.services.ai.client import AIUnavailable, LLMClient
 from app.services.ai.features import generate_review
-from app.services.ai.usage import consume_ai_call
+from app.services.ai.usage import consume_ai_call, refund_ai_call
 from app.services.app_settings import get_app_settings
 from app.services.entries import load_entries
 from app.services.push import PushSender, send_to_all
@@ -137,12 +137,15 @@ def run_tick(
             db.scalar(select(AIReview.id).where(AIReview.period_start == period_start)) is None
         ):
             try:
-                # Savepoint: an AI failure also refunds the consumed call.
-                with db.begin_nested():
-                    consume_ai_call(db, today, settings.ai_daily_cap)
-                    generate_review(db, llm, period_start, settings_row, settings.ai_model)
-            except (ServiceUnavailable, RateLimited):
+                consume_ai_call(db, today, settings.ai_daily_cap)
+                generate_review(db, llm, period_start, settings_row, settings.ai_model)
+            except RateLimited:
                 pass
+            except AIUnavailable as exc:
+                # R20: refund only what the gateway did not bill; a billed failure stays
+                # counted, so retries on later ticks are bounded by the daily cap.
+                if not exc.billable:
+                    refund_ai_call(db, today)
             else:
                 if sender is not None:
                     send_to_all(

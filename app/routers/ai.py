@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends
@@ -18,8 +20,8 @@ from app.schemas.ai import (
     ReviewOut,
     RoutineDraft,
 )
-from app.services.ai.client import LLMClient, get_llm_client
-from app.services.ai.features import generate_review, plan_for_goal, quick_add
+from app.services.ai.client import AIUnavailable, LLMClient, get_llm_client
+from app.services.ai.features import AIUnparseable, generate_review, plan_for_goal, quick_add
 from app.services.ai.usage import consume_ai_call
 from app.services.app_settings import get_app_settings
 from app.services.rules import week_start_for
@@ -36,6 +38,18 @@ def _consume(db: Session, clock: Clock, settings: Settings):
     return settings_row, today
 
 
+@contextmanager
+def _count_billable_failures(db: Session) -> Iterator[None]:
+    """R20: a failed AI call stays counted when the gateway billed it, so commit the consumed
+    call before the error response; otherwise the request's rollback refunds it."""
+    try:
+        yield
+    except (AIUnavailable, AIUnparseable) as exc:
+        if exc.billable:
+            db.commit()
+        raise
+
+
 @router.post("/quick-add", response_model=RoutineDraft)
 def quick_add_route(
     body: QuickAddIn,
@@ -46,7 +60,8 @@ def quick_add_route(
 ) -> RoutineDraft:
     _consume(db, clock, settings)
     names = list(db.scalars(select(Category.name).order_by(Category.position)))
-    draft = quick_add(llm, body.text, names)
+    with _count_billable_failures(db):
+        draft = quick_add(llm, body.text, names)
     db.commit()
     return draft
 
@@ -60,7 +75,8 @@ def plan_route(
     llm: LLMClient = Depends(get_llm_client),
 ) -> PlanOut:
     _consume(db, clock, settings)
-    drafts = plan_for_goal(llm, body.goal)
+    with _count_billable_failures(db):
+        drafts = plan_for_goal(llm, body.goal)
     db.commit()
     return PlanOut(drafts=drafts)
 
@@ -88,6 +104,7 @@ def generate_review_route(
         start = week_start_for(body.period_start, week_start)
     if start + timedelta(days=6) >= today:
         raise BadRequest(code="invalid_date", message="That week is not complete yet.")
-    review = generate_review(db, llm, start, settings_row, settings.ai_model)
+    with _count_billable_failures(db):
+        review = generate_review(db, llm, start, settings_row, settings.ai_model)
     db.commit()
     return review

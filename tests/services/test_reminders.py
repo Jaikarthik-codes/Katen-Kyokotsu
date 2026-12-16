@@ -3,9 +3,10 @@ from datetime import UTC, date, datetime, time
 import pytest
 from sqlalchemy import func, select
 
-from app.core.errors import RateLimited, ServiceUnavailable
+from app.core.errors import RateLimited
 from app.models import AIReview, AIUsage, NotificationLog
 from app.models.enums import NotificationKind
+from app.services.ai import client as ai_client
 from app.services.reminders import run_tick
 from tests.conftest import test_settings
 from tests.factories import make_entry, make_push_subscription, make_routine
@@ -138,8 +139,13 @@ def test_weekly_review_skipped_when_rate_limited(db, clock, monkeypatch):
 
 
 class _UnavailableLLM:
+    def __init__(self, *, billable: bool = False) -> None:
+        self.billable = billable
+        self.calls = 0
+
     def generate_text(self, **kw):
-        raise ServiceUnavailable(code="ai_unavailable", message="down")
+        self.calls += 1
+        raise ai_client.AIUnavailable(billable=self.billable)
 
 
 def test_reminder_logs_survive_crash_in_review_phase(db, clock, monkeypatch):
@@ -167,3 +173,15 @@ def test_ai_outage_refunds_the_daily_call(db, clock):
     assert run_tick(db, clock, test_settings(), None, _UnavailableLLM()).review is False
     assert db.scalar(select(func.coalesce(func.sum(AIUsage.calls), 0))) == 0
     assert db.scalar(select(func.count()).select_from(NotificationLog)) == 0
+
+
+def test_billable_ai_failure_keeps_the_daily_call(db, clock):
+    # R20: the gateway billed it, so it stays counted; retries are bounded by the daily cap.
+    make_routine(db)
+    llm = _UnavailableLLM(billable=True)
+    assert run_tick(db, clock, test_settings(ai_daily_cap=2), None, llm).review is False
+    assert db.scalar(select(AIUsage.calls)) == 1
+    assert db.scalar(select(func.count()).select_from(NotificationLog)) == 0
+    for _ in range(3):
+        run_tick(db, clock, test_settings(ai_daily_cap=2), None, llm)
+    assert llm.calls == 2 and db.scalar(select(AIUsage.calls)) == 2
