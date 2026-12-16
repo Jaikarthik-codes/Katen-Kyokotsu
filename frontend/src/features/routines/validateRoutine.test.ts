@@ -20,6 +20,10 @@ test("duration needs minutes 1-1440 and time needs a time", () => {
   expect(validateRoutine({ ...BASE, type: "duration", target_minutes: 0 }).target_minutes).toBeDefined();
   expect(validateRoutine({ ...BASE, type: "time", target_time: null }).target_time).toBeDefined();
 });
+test("description is at most 500 characters once trimmed", () => {
+  expect(validateRoutine({ ...BASE, description: "x".repeat(501) }).description).toBeDefined();
+  expect(validateRoutine({ ...BASE, description: ` ${"x".repeat(500)} ` })).toEqual({});
+});
 test("unit is at most 20 characters", () => {
   expect(validateRoutine({ ...BASE, type: "count", target_count: 2, unit: "x".repeat(21) }).unit).toBeDefined();
 });

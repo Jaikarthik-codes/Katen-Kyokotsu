@@ -11,20 +11,24 @@ export function RoutineDetailPage() {
   const routine = useRoutine(id);
   const stats = useRoutineStats(id);
 
-  if (routine.isPending) return <main className="page">Loading…</main>;
+  if (routine.isPending) return <main>Loading…</main>;
   if (routine.isError) {
     return (
-      <main className="page">
+      <main>
         <p>Couldn't load this routine.</p>
-        <Link to="/routines">Back to routines</Link>
+        <Link to="/routines" className={styles.link}>
+          Back to routines
+        </Link>
       </main>
     );
   }
   const r = routine.data;
   const s = stats.data;
   return (
-    <main className="page">
-      <Link to="/routines">Routines</Link>
+    <main>
+      <Link to="/routines" className={styles.link}>
+        Routines
+      </Link>
       <h1 className={styles.title}>
         <RoutineIcon name={r.icon} size={24} /> {r.name}
       </h1>
@@ -43,7 +47,7 @@ export function RoutineDetailPage() {
             </div>
             <div>
               <dt>Last 30 days</dt>
-              <dd>{Math.round(s.completion_rate_30d * 100)}%</dd>
+              <dd>{s.completion_rate_30d}%</dd>
             </div>
             <div>
               <dt>Total completions</dt>

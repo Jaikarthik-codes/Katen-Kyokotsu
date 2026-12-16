@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
 import type { Overview } from "../../api/types";
+import { cssDeclarations } from "../../test/css";
 import { makeRoutine, makeItem, TODAY_FIXTURE } from "../../test/fixtures";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
@@ -73,4 +74,10 @@ test("routine streaks link to detail and badges are listed", async () => {
   expect(link).toHaveAttribute("href", "/routines/r-med");
   await waitFor(() => expect(link).toHaveTextContent("5"));
   expect(await screen.findByText("First step")).toBeInTheDocument();
+});
+
+test("the page relies on the app shell for padding and width", () => {
+  const page = cssDeclarations("features/stats/stats.module.css", [".page"]);
+  expect(page).not.toHaveProperty("padding");
+  expect(page).not.toHaveProperty("max-width");
 });

@@ -1,4 +1,4 @@
-.page { padding: 16px; display: grid; gap: 16px; max-width: 720px; margin: 0 auto; }
+.page { display: grid; gap: 16px; }
 .toggle { display: flex; gap: 8px; }
 .toggle button { min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; }
 .toggle button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
