@@ -151,13 +151,20 @@ def build_review_input(
 
 
 def generate_review(
-    db: Session, llm: LLMClient, period_start: date, settings_row: AppSettings, model: str
+    db: Session,
+    llm: LLMClient,
+    period_start: date,
+    settings_row: AppSettings,
+    model: str,
+    data: WeeklyReviewInput | None = None,
 ) -> AIReview:
     """Generate (or regenerate) the review for the week starting `period_start`.
 
-    Does not consume the daily AI cap; callers do that first.
+    Does not consume the daily AI cap; callers do that first. Pass `data` when it was already
+    built from `build_review_input` for the same week, to skip building it again.
     """
-    data = build_review_input(db, period_start, settings_row)
+    if data is None:
+        data = build_review_input(db, period_start, settings_row)
     text = llm.generate_text(
         system=prompts.REVIEW_SYSTEM, user=prompts.review_user(data), max_tokens=MAX_TOKENS
     )

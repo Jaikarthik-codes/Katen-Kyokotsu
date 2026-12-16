@@ -65,6 +65,16 @@ def test_failed_send_is_retried_next_tick(db, clock):
     assert run_tick(db, clock, test_settings(), FakePushSender(), None).reminders == 1
 
 
+def test_failed_summary_send_is_retried_next_tick(db, clock):
+    make_routine(db, name="Gym")
+    sub = make_push_subscription(db)
+    clock.set(datetime(2026, 12, 14, 16, 5, tzinfo=UTC))  # 21:35 IST, summary at 21:30
+    failing = FakePushSender({sub.endpoint: "failed"})
+    assert run_tick(db, clock, test_settings(), failing, None).summary is False
+    assert db.scalar(select(func.count()).select_from(NotificationLog)) == 0
+    assert run_tick(db, clock, test_settings(), FakePushSender(), None).summary is True
+
+
 def test_no_sender_skips_push(db, clock):
     make_routine(db, reminder_time=time(9, 45))
     make_push_subscription(db)

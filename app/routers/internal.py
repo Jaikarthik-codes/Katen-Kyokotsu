@@ -1,4 +1,5 @@
 import hmac
+import logging
 from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, Header, Request
@@ -13,6 +14,7 @@ from app.services.push import PushSender, get_push_sender
 from app.services.reminders import run_tick
 
 router = APIRouter(prefix="/internal", tags=["internal"])
+logger = logging.getLogger(__name__)
 
 
 def get_optional_push_sender(settings: Settings = Depends(get_settings)) -> PushSender | None:
@@ -48,4 +50,7 @@ def tick(
         raise Unauthorized(code="unauthorized", message="Invalid cron credentials")
     report = run_tick(db, clock, settings, sender, llm)
     db.commit()
+    logger.info(
+        "tick: reminders=%d summary=%s review=%s", report.reminders, report.summary, report.review
+    )
     return asdict(report)
