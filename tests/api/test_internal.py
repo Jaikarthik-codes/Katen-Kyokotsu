@@ -1,3 +1,4 @@
+import logging
 from datetime import time
 
 from app.core.config import Settings, get_settings
@@ -38,3 +39,14 @@ def test_tick_sends_with_configured_sender(client, db, app_overrides):
     r = client.get("/api/internal/tick", headers=AUTH)
     assert r.json()["reminders"] == 1 and len(fake.sent) == 1
     assert client.get("/api/internal/tick", headers=AUTH).json()["reminders"] == 0
+
+
+def test_tick_report_is_logged(client, db, app_overrides, caplog):
+    make_routine(db, reminder_time=time(9, 45))
+    make_push_subscription(db)
+    app_overrides(get_optional_push_sender, FakePushSender())
+    with caplog.at_level(logging.INFO, logger="app"):
+        client.post("/api/internal/tick", headers=AUTH)
+    assert any(
+        r.levelno == logging.INFO and "reminders=1" in r.getMessage() for r in caplog.records
+    )
