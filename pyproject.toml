@@ -1,0 +1,38 @@
+[project]
+name = "routine-tracker"
+version = "0.1.0"
+description = "Personal routine tracker backend"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlalchemy>=2.0.36",
+    "psycopg[binary]>=3.2",
+    "alembic",
+    "pydantic>=2",
+    "pydantic-settings",
+    "argon2-cffi",
+    "pywebpush",
+    "anthropic",
+]
+
+[dependency-groups]
+dev = ["pytest", "pytest-cov", "httpx", "ruff"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+# The ./alembic migrations folder would otherwise be mistaken for the first-party package.
+known-third-party = ["alembic"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
