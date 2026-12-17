@@ -75,3 +75,13 @@ def test_migration_url_prefers_unpooled(clean_env):
 def test_migration_url_falls_back_to_database_url(clean_env):
     s = Settings(_env_file=None, database_url="postgres://u:p@pooled/db")
     assert s.migration_database_url == "postgresql+psycopg://u:p@pooled/db"
+
+
+def test_developer_dotenv_secrets_do_not_reach_tests(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text(
+        "AI_GATEWAY_API_KEY=real-ai-key\nVAPID_PRIVATE_KEY=real-vapid\nVAPID_PUBLIC_KEY=pub\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    s = Settings()
+    assert s.ai_gateway_api_key == ""
+    assert s.vapid_private_key == "" and s.vapid_public_key == ""

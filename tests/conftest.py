@@ -17,6 +17,18 @@ os.environ["ENV"] = "test"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["SETUP_TOKEN"] = "test-setup-token"
 os.environ["CRON_SECRET"] = "test-cron-secret"
+# Environment beats .env in pydantic-settings: blank anything a developer .env could use to
+# reach real push / AI services, or that would change the env / database selection.
+for _name in (
+    "AI_GATEWAY_API_KEY",
+    "VERCEL_OIDC_TOKEN",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_SUBJECT",
+    "VERCEL_ENV",
+    "DATABASE_URL_UNPOOLED",
+):
+    os.environ[_name] = ""
 
 from app.core.clock import FixedClock, get_clock  # noqa: E402
 from app.core.config import Settings  # noqa: E402
