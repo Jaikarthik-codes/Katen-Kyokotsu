@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 import pytest
@@ -133,3 +134,38 @@ def test_create_app_registers_spa_last(tmp_path, monkeypatch):
 def test_public_dir_is_repo_root_public():
     repo_root = Path(main_module.__file__).resolve().parent.parent
     assert (repo_root / "public") == main_module.PUBLIC_DIR
+
+
+def test_post_to_real_api_route_is_405_with_fallback_active(public_dir):
+    app = FastAPI()
+    register_error_handlers(app)
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/api/things")
+    def things():
+        return []
+
+    register_spa(app, public_dir)
+    client = TestClient(app)
+    r = client.post("/api/health")
+    assert r.status_code == 405 and r.json()["error"]["code"] == "method_not_allowed"
+    r = client.get("/api/things/", follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"].endswith("/api/things")
+    assert client.request("TRACE", "/api/nope").status_code == 404
+
+
+def test_warns_on_vercel_when_index_is_missing(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("VERCEL", "1")
+    with caplog.at_level(logging.WARNING, logger="app.spa"):
+        make_client(tmp_path / "missing")
+    assert "index.html" in caplog.text
+
+
+def test_no_warning_off_vercel_when_index_is_missing(tmp_path, monkeypatch, caplog):
+    monkeypatch.delenv("VERCEL", raising=False)
+    with caplog.at_level(logging.WARNING, logger="app.spa"):
+        make_client(tmp_path / "missing")
+    assert caplog.text == ""

@@ -1,13 +1,26 @@
+import logging
+import os
 from pathlib import Path, PurePosixPath
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.responses import FileResponse
-from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.routing import APIRoute
+from starlette.routing import Match
 
 from app.core.errors import NotFound
 
-_READ_METHODS = ("GET", "HEAD")
-_ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+logger = logging.getLogger(__name__)
+
+
+class _NonApiRoute(APIRoute):
+    """Never matches /api or /api/...: Starlette then answers API paths (404/405/307) exactly
+    as it does without the fallback."""
+
+    def matches(self, scope):
+        path = scope.get("path", "")
+        if path == "/api" or path.startswith("/api/"):
+            return Match.NONE, {}
+        return super().matches(scope)
 
 
 def _existing_file(public_dir: Path, path: str) -> Path | None:
@@ -29,17 +42,22 @@ def register_spa(app: FastAPI, public_dir: Path) -> None:
     """
     index = public_dir / "index.html"
     if not index.is_file():
+        if os.environ.get("VERCEL"):
+            logger.warning(
+                "SPA fallback disabled: %s is missing from the function bundle "
+                "(vercel.json functions.includeFiles must contain public/index.html)",
+                index,
+            )
         return
 
-    @app.api_route("/{path:path}", methods=_ALL_METHODS, include_in_schema=False)
-    def fallback(path: str, request: Request) -> FileResponse:
-        if path == "api" or path.startswith("api/"):
-            raise NotFound(message="Not Found")
-        if request.method not in _READ_METHODS:
-            raise StarletteHTTPException(405, "Method Not Allowed")
+    def fallback(path: str) -> FileResponse:
         found = _existing_file(public_dir, path)
         if found is not None:
             return FileResponse(found)
         if PurePosixPath(path).suffix:
             raise NotFound(message="Not Found")
         return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+    app.router.routes.append(
+        _NonApiRoute("/{path:path}", fallback, methods=["GET", "HEAD"], include_in_schema=False)
+    )

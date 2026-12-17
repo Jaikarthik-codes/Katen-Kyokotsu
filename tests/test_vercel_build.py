@@ -147,6 +147,10 @@ def test_vercel_json_schedule_and_function_config():
     assert list(config["functions"]) == ["app/main.py"]
     assert (ROOT / "app/main.py").is_file()
     function = config["functions"]["app/main.py"]
+    # The Python builder always excludes "**/public/**" from the function bundle (excludeFiles
+    # cannot undo that), so index.html must be put back explicitly or the SPA fallback never
+    # registers on Vercel.
+    assert function["includeFiles"] == "public/index.html"
     for kept in ("public/index.html", "app/main.py", "alembic/env.py", "alembic.ini"):
         assert not excluded(function["excludeFiles"], kept), kept
     for dropped in (
