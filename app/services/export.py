@@ -30,7 +30,7 @@ CSV_HEADER = [
     "skip_reason",
     "note",
 ]
-_FORMULA_PREFIXES = ("=", "+", "-", "@")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
 def csv_safe(value: str) -> str:

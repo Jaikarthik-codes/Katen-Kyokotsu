@@ -70,3 +70,8 @@ def test_csv_safe():
     for ch in "=+-@":
         assert csv_safe(f"{ch}x") == f"'{ch}x"
     assert csv_safe("plain") == "plain" and csv_safe("") == ""
+
+
+def test_csv_safe_neutralises_leading_tab_and_carriage_return():
+    assert csv_safe("\tx") == "'\tx"
+    assert csv_safe("\rx") == "'\rx"

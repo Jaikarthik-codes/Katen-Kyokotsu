@@ -14,6 +14,7 @@ dependencies = [
     "argon2-cffi",
     "pywebpush",
     "anthropic",
+    "tzdata",
 ]
 
 [dependency-groups]
