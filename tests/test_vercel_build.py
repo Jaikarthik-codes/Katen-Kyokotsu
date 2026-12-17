@@ -148,9 +148,18 @@ def test_vercel_json_schedule_and_function_config():
     assert (ROOT / "app/main.py").is_file()
     function = config["functions"]["app/main.py"]
     # The Python builder always excludes "**/public/**" from the function bundle (excludeFiles
-    # cannot undo that), so index.html must be put back explicitly or the SPA fallback never
-    # registers on Vercel.
-    assert function["includeFiles"] == "public/index.html"
+    # cannot undo that), and the CDN does not pick up a public/ that the build script creates
+    # (verified on a real deployment: /assets/*, /sw.js and /manifest.webmanifest all reached
+    # the function). So the whole built site goes back into the bundle and the SPA fallback
+    # serves it.
+    assert function["includeFiles"] == "public/**"
+    for served in (
+        "public/index.html",
+        "public/assets/index-abc123.js",
+        "public/sw.js",
+        "public/manifest.webmanifest",
+    ):
+        assert excluded(function["includeFiles"], served), served
     for kept in ("public/index.html", "app/main.py", "alembic/env.py", "alembic.ini"):
         assert not excluded(function["excludeFiles"], kept), kept
     for dropped in (

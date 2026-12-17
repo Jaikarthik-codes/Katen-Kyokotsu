@@ -4,7 +4,7 @@
   "functions": {
     "app/main.py": {
       "maxDuration": 60,
-      "includeFiles": "public/index.html",
+      "includeFiles": "public/**",
       "excludeFiles": "{frontend/**,tests/**,docs/**,.github/**,.superpowers/**,.worktrees/**}"
     }
   },

@@ -11,6 +11,14 @@ from app.core.errors import NotFound
 
 logger = logging.getLogger(__name__)
 
+# Served by the function on Vercel, so they must not depend on the runtime's mimetypes table:
+# browsers reject a service worker that is not served as JavaScript.
+_MEDIA_TYPES = {
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".webmanifest": "application/manifest+json",
+}
+
 
 class _NonApiRoute(APIRoute):
     """Never matches /api or /api/...: Starlette then answers API paths (404/405/307) exactly
@@ -37,15 +45,17 @@ def _existing_file(public_dir: Path, path: str) -> Path | None:
 def register_spa(app: FastAPI, public_dir: Path) -> None:
     """Serve the built website for everything the API does not handle (register this last).
 
-    On Vercel the CDN serves public/ files before the function runs; this catch-all covers deep
-    links (/stats) and local prod-like runs. It is a no-op until public/index.html exists.
+    On Vercel the build script creates public/ after the CDN has collected static files, so the
+    whole built site ships in the function bundle (vercel.json includeFiles "public/**") and this
+    catch-all serves it: existing files as themselves, deep links (/stats) as index.html. The
+    same happens in local prod-like runs. It is a no-op until public/index.html exists.
     """
     index = public_dir / "index.html"
     if not index.is_file():
         if os.environ.get("VERCEL"):
             logger.warning(
                 "SPA fallback disabled: %s is missing from the function bundle "
-                "(vercel.json functions.includeFiles must contain public/index.html)",
+                '(vercel.json functions.includeFiles must be "public/**")',
                 index,
             )
         return
@@ -53,7 +63,7 @@ def register_spa(app: FastAPI, public_dir: Path) -> None:
     def fallback(path: str) -> FileResponse:
         found = _existing_file(public_dir, path)
         if found is not None:
-            return FileResponse(found)
+            return FileResponse(found, media_type=_MEDIA_TYPES.get(found.suffix))
         if PurePosixPath(path).suffix:
             raise NotFound(message="Not Found")
         return FileResponse(index, headers={"Cache-Control": "no-cache"})

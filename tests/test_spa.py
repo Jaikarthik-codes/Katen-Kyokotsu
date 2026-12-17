@@ -91,6 +91,22 @@ def test_existing_file_head_request(public_dir):
     assert make_client(public_dir).head("/sw.js").status_code == 200
 
 
+def test_web_app_files_get_their_media_type_even_if_the_platform_lacks_it(public_dir, monkeypatch):
+    # The function serves the built site on Vercel, so the manifest and the service worker must
+    # not depend on the runtime's mimetypes table (a service worker with a non-JS type is
+    # rejected by the browser).
+    monkeypatch.setattr("starlette.responses.guess_type", lambda *a, **k: (None, None))
+    (public_dir / "manifest.webmanifest").write_text('{"name": "Routine Tracker"}')
+    client = make_client(public_dir)
+    assert (
+        client.get("/manifest.webmanifest")
+        .headers["content-type"]
+        .startswith("application/manifest+json")
+    )
+    assert client.get("/sw.js").headers["content-type"].startswith("text/javascript")
+    assert client.get("/assets/app-123.js").headers["content-type"].startswith("text/javascript")
+
+
 def test_missing_asset_is_json_404_never_html(public_dir):
     r = make_client(public_dir).get("/assets/x.js")
     assert r.status_code == 404
