@@ -16,7 +16,8 @@ def require_device(
     device = auth_service.find_device(db, clock, request.cookies.get(COOKIE_NAME))
     if device is None:
         raise Unauthorized("locked", "Device is locked. Enter your PIN.")
-    db.commit()  # persist throttled last_seen_at
+    if db.dirty:  # throttled last_seen_at; skip the commit (and reconnect) otherwise
+        db.commit()
     return device
 
 
