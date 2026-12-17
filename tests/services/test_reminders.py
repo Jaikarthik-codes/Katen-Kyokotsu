@@ -223,6 +223,13 @@ def test_reminder_more_than_three_hours_late_is_dropped(db, clock):
     assert run_tick(db, clock, test_settings(), FakePushSender(), None).reminders == 0
 
 
+def test_reminder_window_ends_at_midnight(db, clock):
+    make_routine(db, reminder_time=time(23, 30))
+    make_push_subscription(db)
+    clock.set(datetime(2026, 12, 14, 18, 40, tzinfo=UTC))  # 00:10 IST on Dec 15
+    assert run_tick(db, clock, test_settings(), FakePushSender(), None).reminders == 0
+
+
 def test_daily_summary_is_sent_late_until_midnight(db, clock):
     get_app_settings(db).daily_summary_time = time(18, 0)
     make_routine(db, name="Gym")
@@ -277,7 +284,10 @@ def committed(db_engine):
         session.close()
     with db_engine.begin() as conn:
         conn.execute(
-            text("TRUNCATE notification_log, push_subscriptions, routines, app_settings CASCADE")
+            text(
+                "TRUNCATE notification_log, push_subscriptions, routines, app_settings, "
+                "ai_reviews, ai_usage CASCADE"
+            )
         )
 
 
@@ -377,3 +387,58 @@ def test_overlapping_ticks_with_different_eligible_routines_do_not_deadlock(
     assert errors == {}
     tags = [p["tag"] for s in senders.values() for _, p in s.sent]
     assert sorted(tags) == sorted([f"routine-{r0.id}", f"routine-{r1_id}"])
+
+
+def test_overlapping_ticks_generate_the_weekly_review_once(committed, db_engine, clock):
+    setup = committed()
+    get_app_settings(setup)
+    make_routine(setup, name="Gym")
+    setup.commit()
+
+    first_is_generating, release_first = threading.Event(), threading.Event()
+
+    class SlowLLM(FakeLLMClient):
+        def generate_text(self, **kwargs):
+            first_is_generating.set()
+            release_first.wait(timeout=10)
+            return super().generate_text(**kwargs)
+
+    llms = {
+        "first": SlowLLM(text_replies=["Went well: a"]),
+        "second": FakeLLMClient(text_replies=["Went well: b"]),
+    }
+    errors: dict[str, Exception] = {}
+
+    def tick(name: str) -> None:
+        session = committed()
+        try:
+            run_tick(session, clock, test_settings(), None, llms[name])
+            session.commit()
+        except Exception as exc:  # reported by the asserts below
+            errors[name] = exc
+            session.rollback()
+
+    first = threading.Thread(target=tick, args=("first",))
+    second = threading.Thread(target=tick, args=("second",))
+    first.start()
+    try:
+        assert first_is_generating.wait(timeout=10)
+        second.start()
+        second.join(timeout=1)  # its claim waits for the first tick's uncommitted claim
+    finally:
+        release_first.set()
+        first.join(timeout=10)
+        second.join(timeout=10)
+    assert errors == {}
+    assert len(llms["first"].calls) + len(llms["second"].calls) == 1
+    with Session(db_engine) as check:
+        assert check.scalar(select(func.count()).select_from(AIReview)) == 1
+        assert (
+            check.scalar(
+                select(func.count())
+                .select_from(NotificationLog)
+                .where(NotificationLog.kind == NotificationKind.weekly_review)
+            )
+            == 1
+        )
+        assert check.scalar(select(AIUsage.calls)) == 1
