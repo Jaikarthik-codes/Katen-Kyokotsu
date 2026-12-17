@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Check, Flame, MoreVertical } from "lucide-react";
 import type { SkipReason, TodayItem } from "../../api/types";
 import { RoutineIcon } from "../../components/RoutineIcon";
+import { streakLabel, streakUnitOf } from "../../lib/streaks";
 import { SkipSheet } from "./SkipSheet";
 import { Stepper } from "./Stepper";
 import { TimeLogButton } from "./TimeLogButton";
@@ -65,6 +66,7 @@ export function RoutineRow({ item, date, isCurrentDay }: Props) {
   const runTimer = (action: "start" | "stop") => guarded((settle) => timer.mutate({ ...target, action }, settle));
   const value = entry?.value ?? 0;
 
+  const streakUnit = streakUnitOf(routine.schedule_type);
   const meta = item.skipped
     ? `Skipped${entry?.skip_reason ? ` (${entry.skip_reason})` : ""}`
     : routineMeta(item);
@@ -131,9 +133,10 @@ export function RoutineRow({ item, date, isCurrentDay }: Props) {
         <div className={styles.meta}>
           {meta ? <span>{meta}</span> : null}
           {item.streak > 0 ? (
-            <span className={styles.chip} title={`${item.streak} day streak`}>
+            <span className={styles.chip} title={streakLabel(item.streak, streakUnit)}>
               <Flame size={12} aria-hidden="true" />
-              <span aria-label={`${item.streak} day streak`}>{item.streak}</span>
+              {item.streak}
+              <span className={styles.srOnly}> {streakUnit} streak</span>
             </span>
           ) : null}
           {item.week_progress ? (

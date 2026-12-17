@@ -1,7 +1,14 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { server } from "../test/server";
-import { pushSupported, subscribeToPush, unsubscribeFromPush, urlBase64ToUint8Array } from "./push";
+import {
+  iosNeedsHomeScreen,
+  isPushSubscribed,
+  pushSupported,
+  subscribeToPush,
+  unsubscribeFromPush,
+  urlBase64ToUint8Array,
+} from "./push";
 
 const KEY = "AQID";
 const sub = {
@@ -97,4 +104,40 @@ test("unsubscribe with no subscription does nothing", async () => {
   pushManager.getSubscription.mockResolvedValue(null);
   await unsubscribeFromPush();
   expect(sub.unsubscribe).not.toHaveBeenCalled();
+});
+
+test("iosNeedsHomeScreen is true only on iPhone or iPad outside the Home Screen app", () => {
+  const ua = vi.spyOn(navigator, "userAgent", "get");
+  try {
+    ua.mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148");
+    expect(iosNeedsHomeScreen()).toBe(true);
+    Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
+    expect(iosNeedsHomeScreen()).toBe(false);
+    Reflect.deleteProperty(navigator, "standalone");
+    // iPadOS Safari reports a Mac user agent, but has touch points.
+    ua.mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15");
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 5 });
+    expect(iosNeedsHomeScreen()).toBe(true);
+    Reflect.deleteProperty(navigator, "maxTouchPoints");
+    expect(iosNeedsHomeScreen()).toBe(false);
+  } finally {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, "standalone");
+    Reflect.deleteProperty(navigator, "maxTouchPoints");
+  }
+});
+
+test("isPushSubscribed reads the registration's current subscription", async () => {
+  expect(await isPushSubscribed()).toBe(false);
+  installBrowser("granted");
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: { getRegistration: async () => ({ pushManager }) },
+  });
+  expect(await isPushSubscribed()).toBe(true);
+  pushManager.getSubscription.mockResolvedValue(null);
+  expect(await isPushSubscribed()).toBe(false);
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration: async () => undefined } });
+  expect(await isPushSubscribed()).toBe(false);
 });

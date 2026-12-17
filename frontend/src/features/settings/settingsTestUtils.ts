@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import type { Category, Device, Settings } from "../../api/types";
 import { SETTINGS_FIXTURE } from "../../test/fixtures";
 import { server } from "../../test/server";
@@ -12,7 +12,7 @@ export const DEVICES: Device[] = [
 ];
 
 /** Registers settings/categories/devices handlers; returns captured PATCH /settings bodies. */
-export function setupSettingsApi(settings: Settings = SETTINGS_FIXTURE) {
+export function setupSettingsApi(settings: Settings = SETTINGS_FIXTURE, { patchDelayMs = 0 } = {}) {
   const patches: Record<string, unknown>[] = [];
   let current = settings;
   server.use(
@@ -20,6 +20,7 @@ export function setupSettingsApi(settings: Settings = SETTINGS_FIXTURE) {
     http.patch("/api/settings", async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       patches.push(body);
+      if (patchDelayMs) await delay(patchDelayMs);
       current = { ...current, ...body } as Settings;
       return HttpResponse.json(current);
     }),

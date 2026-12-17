@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { DayStat, EntryWriteResult, SkipReason, TodayResponse } from "../../api/types";
 import { useToast } from "../../components/Toast";
@@ -10,11 +10,15 @@ export function todayKey(date?: string) {
   return ["today", date ?? "current"] as const;
 }
 
-/** `date` omitted means "the server's current day". */
+/**
+ * `date` omitted means "the server's current day". While another date loads, the previous
+ * response stays in `data` (check its own `date`), so switching days doesn't blank the page.
+ */
 export function useToday(date?: string) {
   return useQuery({
     queryKey: todayKey(date),
     queryFn: () => api.get<TodayResponse>("/today", date ? { date } : undefined),
+    placeholderData: keepPreviousData,
   });
 }
 

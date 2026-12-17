@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../../api/client";
 import type { Journal, JournalWriteResult } from "../../api/types";
 import { useToast } from "../../components/Toast";
@@ -12,19 +12,29 @@ export interface JournalBody {
   note: string | null;
 }
 
-/** The entry for a date, or `null` when none exists (any 404). */
+export interface JournalDay {
+  date: string;
+  /** `null` when that day has no entry (any 404). */
+  entry: Journal | null;
+}
+
+/**
+ * The entry for a date. While another date loads, the previous day stays in `data`, tagged
+ * with its own `date`, so switching days doesn't blank the page or mix up days.
+ */
 export function useJournalDay(date: string | undefined) {
   return useQuery({
     queryKey: ["journal", date],
-    queryFn: async () => {
+    queryFn: async (): Promise<JournalDay> => {
       try {
-        return await api.get<Journal>(`/journal/${date}`);
+        return { date: date!, entry: await api.get<Journal>(`/journal/${date}`) };
       } catch (e) {
-        if (e instanceof ApiError && e.status === 404) return null;
+        if (e instanceof ApiError && e.status === 404) return { date: date!, entry: null };
         throw e;
       }
     },
     enabled: !!date,
+    placeholderData: keepPreviousData,
   });
 }
 

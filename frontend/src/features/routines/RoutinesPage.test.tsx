@@ -65,6 +65,13 @@ test("archive posts to the action endpoint", async () => {
   await waitFor(() => expect(calls).toHaveLength(1));
 });
 
+test("the page adds no second .page wrapper inside the app shell", async () => {
+  server.use(listHandler());
+  renderWithProviders(<RoutinesPage />);
+  await screen.findByRole("button", { name: "Move up A" });
+  expect(screen.getByRole("main")).not.toHaveClass("page");
+});
+
 test("paused tab lists paused routines with Resume", async () => {
   server.use(listHandler());
   renderWithProviders(<RoutinesPage />);

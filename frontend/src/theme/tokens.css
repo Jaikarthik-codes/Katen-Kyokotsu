@@ -12,4 +12,8 @@
   --font: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
   --line: color-mix(in srgb, var(--text) 12%, var(--card));
   --track: color-mix(in srgb, var(--text) 9%, var(--card));
+  /* The accent as a foreground color (text, currentColor icons), pulled toward --text so it
+     reaches 4.5:1 on --bg and --card in every bundled theme (src/theme/contrast.test.ts).
+     Fills, borders and outlines use --accent itself. */
+  --accent-text: color-mix(in srgb, var(--accent) 70%, var(--text));
 }
