@@ -124,8 +124,10 @@ export function JournalPage() {
   const [viewDate, setViewDate] = useState<string | null>(null);
   const current = useToday();
   const today = current.data?.date;
+  // The day being navigated to; `shown` may still be the previous day while it loads.
   const date = viewDate ?? today;
   const day = useJournalDay(date);
+  const shown = day.data;
 
   if (current.isError || day.isError) {
     return (
@@ -144,7 +146,7 @@ export function JournalPage() {
       </main>
     );
   }
-  if (!date || !today || day.isPending) {
+  if (!date || !today || !shown) {
     return (
       <main className={styles.page}>
         <p className={styles.muted}>Loading…</p>
@@ -160,7 +162,7 @@ export function JournalPage() {
   return (
     <main className={styles.page}>
       <header>
-        <p className={styles.muted}>{formatLong(date)}</p>
+        <p className={styles.muted}>{formatLong(shown.date)}</p>
         <h1 className={styles.title}>Journal</h1>
       </header>
       <DateSwitcher
@@ -170,7 +172,7 @@ export function JournalPage() {
         onNext={goNext}
         onToday={() => setViewDate(null)}
       />
-      <JournalForm key={date} date={date} entry={day.data ?? null} />
+      <JournalForm key={shown.date} date={shown.date} entry={shown.entry} />
       <Recent today={today} />
     </main>
   );

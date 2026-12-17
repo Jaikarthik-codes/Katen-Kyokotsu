@@ -192,3 +192,26 @@ def test_docs_need_device_in_production(client, app_overrides):
     app_overrides(get_settings, get_settings().model_copy(update={"env": "production"}))
     assert client.get("/api/openapi.json").status_code == 401
     assert client.get("/api/docs").status_code == 401
+
+
+def _count_commits(db):
+    from sqlalchemy import event
+
+    commits = []
+    event.listen(db, "after_commit", lambda session: commits.append(1))
+    return commits
+
+
+def test_require_device_does_not_commit_inside_throttle_window(unlocked_client, clock, db):
+    commits = _count_commits(db)
+    clock.advance(timedelta(minutes=5))
+    assert unlocked_client.get("/api/categories").status_code == 200
+    assert commits == []
+
+
+def test_require_device_persists_last_seen_after_window(unlocked_client, clock, db):
+    commits = _count_commits(db)
+    clock.advance(timedelta(minutes=11))
+    assert unlocked_client.get("/api/categories").status_code == 200
+    assert commits == [1]
+    assert db.scalars(select(DeviceSession)).one().last_seen_at == clock.now()

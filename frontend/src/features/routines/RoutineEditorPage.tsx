@@ -85,20 +85,22 @@ export function RoutineEditorPage() {
   };
 
   if (id && existing.isPending) {
-    return <main className="page">Loading…</main>;
+    return <main>Loading…</main>;
   }
   if (id && existing.isError) {
     return (
-      <main className="page">
+      <main>
         <p>Couldn't load this routine.</p>
-        <Link to="/routines">Back to routines</Link>
+        <Link to="/routines" className={styles.link}>
+          Back to routines
+        </Link>
       </main>
     );
   }
 
   const initial = draft?.value ?? existing.data;
   return (
-    <main className="page">
+    <main>
       <h1>{id ? "Edit routine" : "New routine"}</h1>
       {!id && (
         <form className={styles.quickAdd} onSubmit={fillWithAi}>
@@ -128,7 +130,9 @@ export function RoutineEditorPage() {
         submitting={save.isPending}
         serverErrors={fieldErrors}
       />
-      <Link to={id ? `/routines/${id}` : "/routines"}>Cancel</Link>
+      <Link to={id ? `/routines/${id}` : "/routines"} className={styles.link}>
+        Cancel
+      </Link>
     </main>
   );
 }

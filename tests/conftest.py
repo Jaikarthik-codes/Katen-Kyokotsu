@@ -17,9 +17,24 @@ os.environ["ENV"] = "test"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["SETUP_TOKEN"] = "test-setup-token"
 os.environ["CRON_SECRET"] = "test-cron-secret"
+# Environment beats .env in pydantic-settings: blank anything a developer .env could use to
+# reach real push / AI services, or that would change the env / database selection.
+for _name in (
+    "AI_GATEWAY_API_KEY",
+    "VERCEL_OIDC_TOKEN",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_SUBJECT",
+    "VERCEL_ENV",
+    "DATABASE_URL_UNPOOLED",
+):
+    os.environ[_name] = ""
 
+import app.main as app_main  # noqa: E402
 from app.core.clock import FixedClock, get_clock  # noqa: E402
 from app.core.config import Settings  # noqa: E402
+
+Settings.model_config["env_file"] = None  # tests never read a developer .env
 from app.db.session import get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
 
@@ -68,7 +83,9 @@ def clock() -> FixedClock:
 
 
 @pytest.fixture
-def app(db, clock):
+def app(db, clock, monkeypatch, tmp_path):
+    # A developer's built public/ must not put the SPA catch-all in front of routes tests add.
+    monkeypatch.setattr(app_main, "PUBLIC_DIR", tmp_path / "no-public")
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_clock] = lambda: clock

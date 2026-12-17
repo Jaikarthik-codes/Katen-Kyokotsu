@@ -134,6 +134,5 @@ def find_device(db: Session, clock: Clock, token: str | None) -> DeviceSession |
     if device is None or device.revoked_at is not None or device.expires_at <= now:
         return None
     if now - device.last_seen_at >= LAST_SEEN_INTERVAL:
-        device.last_seen_at = now
-        db.flush()
+        device.last_seen_at = now  # left pending; the caller decides whether to commit
     return device

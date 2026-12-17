@@ -19,6 +19,11 @@ body {
   padding: 16px 16px calc(88px + env(safe-area-inset-bottom));
 }
 
+/* Links without their own color: never the browser's default blue, which fails contrast on dark themes. */
+a {
+  color: var(--accent-text);
+}
+
 button,
 input,
 select,

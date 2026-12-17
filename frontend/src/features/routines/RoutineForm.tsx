@@ -5,7 +5,7 @@ import { ICON_KEYS } from "../../components/icons";
 import { RoutineIcon } from "../../components/RoutineIcon";
 import styles from "./routines.module.css";
 import { useCategories } from "./useRoutines";
-import { cleanRoutine, validateRoutine } from "./validateRoutine";
+import { cleanRoutine, DESCRIPTION_MAX, validateRoutine } from "./validateRoutine";
 import type { RoutineErrors } from "./validateRoutine";
 
 const TYPES: { value: RoutineType; label: string }[] = [
@@ -97,7 +97,13 @@ export function RoutineForm({ initial, onSubmit, submitting = false, serverError
       </label>
       <label className={styles.field}>
         <span>Description</span>
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={2}
+          maxLength={DESCRIPTION_MAX}
+        />
+        {fieldError("description")}
       </label>
 
       <fieldset className={styles.group}>

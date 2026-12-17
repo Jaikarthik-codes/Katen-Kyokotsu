@@ -77,6 +77,31 @@ test("wrong PIN message", async () => {
   expect(await screen.findByText("Wrong PIN. 4 tries left.")).toBeInTheDocument();
 });
 
+test("the wrong PIN that uses up the last try shows the lockout message, not '0 tries left'", async () => {
+  server.use(
+    http.get("/api/auth/status", () => HttpResponse.json({ pin_set: true, unlocked: false })),
+    http.post("/api/auth/unlock", () => errorBody(401, "wrong_pin", { attempts_left: 0 })),
+  );
+  const user = userEvent.setup();
+  renderWithProviders(<AuthGate><p>APP</p></AuthGate>);
+  await user.type(await screen.findByLabelText("PIN"), "111111");
+  await user.click(screen.getByRole("button", { name: "Unlock" }));
+  expect(await screen.findByText("Too many tries. Try again later.")).toBeInTheDocument();
+  expect(screen.queryByText(/tries left/)).not.toBeInTheDocument();
+});
+
+test("one try left is singular", async () => {
+  server.use(
+    http.get("/api/auth/status", () => HttpResponse.json({ pin_set: true, unlocked: false })),
+    http.post("/api/auth/unlock", () => errorBody(401, "wrong_pin", { attempts_left: 1 })),
+  );
+  const user = userEvent.setup();
+  renderWithProviders(<AuthGate><p>APP</p></AuthGate>);
+  await user.type(await screen.findByLabelText("PIN"), "111111");
+  await user.click(screen.getByRole("button", { name: "Unlock" }));
+  expect(await screen.findByText("Wrong PIN. 1 try left.")).toBeInTheDocument();
+});
+
 test("lockout message", async () => {
   server.use(
     http.get("/api/auth/status", () => HttpResponse.json({ pin_set: true, unlocked: false })),

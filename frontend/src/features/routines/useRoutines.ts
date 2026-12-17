@@ -5,10 +5,11 @@ import { useToast } from "../../components/Toast";
 
 export type RoutineAction = "pause" | "resume" | "archive" | "unarchive" | "delete";
 
-export function useRoutines(status: RoutineStatus) {
+export function useRoutines(status: RoutineStatus | "all", enabled = true) {
   return useQuery({
     queryKey: ["routines", status],
     queryFn: () => api.get<Routine[]>("/routines", { status }),
+    enabled,
   });
 }
 

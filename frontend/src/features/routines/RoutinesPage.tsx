@@ -58,7 +58,7 @@ export function RoutinesPage() {
   };
 
   return (
-    <main className="page">
+    <main>
       <div className={styles.header}>
         <h1>Routines</h1>
         <Link to="/routines/new" className={styles.primary}>

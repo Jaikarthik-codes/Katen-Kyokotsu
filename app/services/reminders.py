@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -23,9 +23,13 @@ from app.services.push import PushSender, send_to_all
 from app.services.rules import EntryView, is_completed, is_due, rule_from_model, week_start_for
 
 # R19: a tick that runs late (a slow or skipped schedule) still sends, instead of dropping.
+# R27: the window ends at local midnight even if 3 h have not passed: the day is over and
+# Today has moved on, so a 23:30 reminder seen by a 00:10 tick is not sent (as the summary).
 REMINDER_WINDOW = timedelta(hours=3)
 REVIEW_EARLIEST = time(6, 0)
 MAX_LEFT_NAMES = 3
+# Arbitrary constant key for the advisory lock that serializes ticks' claim-and-send phase.
+TICK_LOCK_KEY = 726_001
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +89,10 @@ def run_tick(
     llm: LLMClient | None,
 ) -> TickReport:
     """Run one scheduler tick. With no `sender` nothing is pushed (the weekly review still runs)."""
+    # Overlapping ticks with different eligible routines could otherwise deadlock on their
+    # uncommitted claims and the push-subscription rows. Transaction-scoped (safe behind
+    # PgBouncer); the commit below releases it, so the next tick sees these claims.
+    db.execute(select(func.pg_advisory_xact_lock(TICK_LOCK_KEY)))
     settings_row = get_app_settings(db)
     now = local_now(clock, settings_row.timezone)
     today = now.date()

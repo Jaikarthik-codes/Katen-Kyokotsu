@@ -2,6 +2,9 @@ import type { RoutineInput } from "../../api/types";
 
 export type RoutineErrors = Partial<Record<keyof RoutineInput, string>>;
 
+/** The backend's cap on a routine description. */
+export const DESCRIPTION_MAX = 500;
+
 const inRange = (n: number | null | undefined, lo: number, hi: number) =>
   typeof n === "number" && Number.isInteger(n) && n >= lo && n <= hi;
 
@@ -11,6 +14,9 @@ export function validateRoutine(input: RoutineInput): RoutineErrors {
   const name = input.name.trim();
   if (!name) errors.name = "Name is required.";
   else if (name.length > 80) errors.name = "Name must be 80 characters or fewer.";
+  if ((input.description ?? "").trim().length > DESCRIPTION_MAX) {
+    errors.description = `Description must be ${DESCRIPTION_MAX} characters or fewer.`;
+  }
 
   if (input.type === "count") {
     if (!inRange(input.target_count, 1, 1000)) errors.target_count = "Enter a target from 1 to 1000.";

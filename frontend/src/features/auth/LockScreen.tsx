@@ -7,7 +7,9 @@ function messageFor(err: unknown): string {
   if (err instanceof ApiError) {
     const details = (err.details ?? {}) as { attempts_left?: number; retry_after_seconds?: number };
     if (err.code === "wrong_pin" && typeof details.attempts_left === "number") {
-      return `Wrong PIN. ${details.attempts_left} tries left.`;
+      // The backend locks the PIN on the wrong attempt that uses up the last try.
+      if (details.attempts_left <= 0) return "Too many tries. Try again later.";
+      return `Wrong PIN. ${details.attempts_left} ${details.attempts_left === 1 ? "try" : "tries"} left.`;
     }
     if (err.code === "too_many_attempts" && typeof details.retry_after_seconds === "number") {
       return `Too many tries. Try again in ${Math.ceil(details.retry_after_seconds / 60)} min.`;

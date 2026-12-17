@@ -1,6 +1,7 @@
 import { Flame } from "lucide-react";
-import type { TodayResponse } from "../../api/types";
+import type { TodayItem, TodayResponse } from "../../api/types";
 import { addDays } from "../../lib/dates";
+import { streakLabel, streakUnitOf } from "../../lib/streaks";
 import { ProgressRing } from "./ProgressRing";
 import { WeekStrip } from "./WeekStrip";
 import { useWeekStats } from "./useToday";
@@ -12,11 +13,21 @@ function leftText({ due, completed }: TodayResponse["progress"]): string {
   return `${due - completed} left for today`;
 }
 
+/** Day and week streaks don't compare: the best daily streak, else the best weekly one. */
+function bestStreak(items: TodayItem[]): string | null {
+  for (const unit of ["day", "week"] as const) {
+    const best = items
+      .filter((i) => streakUnitOf(i.routine.schedule_type) === unit)
+      .reduce((max, i) => Math.max(max, i.streak), 0);
+    if (best > 0) return streakLabel(best, unit);
+  }
+  return null;
+}
+
 export function ProgressCard({ data }: { data: TodayResponse }) {
   const { date, progress } = data;
   const { data: stats } = useWeekStats(addDays(date, -6), date, true);
-  const items = [...data.groups.flatMap((g) => g.items), ...data.week_goal_met];
-  const bestStreak = items.reduce((max, i) => Math.max(max, i.streak), 0);
+  const streak = bestStreak([...data.groups.flatMap((g) => g.items), ...data.week_goal_met]);
 
   return (
     <section className={styles.progress} aria-label="Progress">
@@ -27,9 +38,9 @@ export function ProgressCard({ data }: { data: TodayResponse }) {
             {progress.completed} of {progress.due} done
           </p>
           <p className={styles.progressSub}>{leftText(progress)}</p>
-          {bestStreak > 0 ? (
+          {streak ? (
             <p className={styles.streak}>
-              <Flame size={14} aria-hidden="true" /> {bestStreak} day streak
+              <Flame size={14} aria-hidden="true" /> {streak}
             </p>
           ) : null}
         </div>

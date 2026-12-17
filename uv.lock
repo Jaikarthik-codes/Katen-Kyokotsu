@@ -1921,6 +1921,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pywebpush" },
     { name = "sqlalchemy" },
+    { name = "tzdata" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1943,6 +1944,7 @@ requires-dist = [
     { name = "pydantic-settings" },
     { name = "pywebpush" },
     { name = "sqlalchemy", specifier = ">=2.0.36" },
+    { name = "tzdata" },
     { name = "uvicorn", extras = ["standard"] },
 ]
 
