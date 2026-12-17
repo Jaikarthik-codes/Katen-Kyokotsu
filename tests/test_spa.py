@@ -1,0 +1,135 @@
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import app.main as main_module
+from app.core.errors import register_error_handlers
+from app.spa import register_spa
+
+
+@pytest.fixture
+def public_dir(tmp_path: Path) -> Path:
+    public = tmp_path / "public"
+    (public / "assets").mkdir(parents=True)
+    (public / "index.html").write_text("<html>APP</html>")
+    (public / "sw.js").write_text("console.log('sw')")
+    (public / "assets" / "app-123.js").write_text("export const a = 1")
+    # A secret next to (outside) public_dir that must never be served.
+    (tmp_path / "secret.txt").write_text("SECRET")
+    return public
+
+
+def make_client(public: Path) -> TestClient:
+    app = FastAPI()
+    register_error_handlers(app)
+    register_spa(app, public)
+    return TestClient(app)
+
+
+def test_spa_serves_index_for_deep_link(public_dir):
+    r = make_client(public_dir).get("/stats")
+    assert r.status_code == 200 and "APP" in r.text
+    assert r.headers["content-type"].startswith("text/html")
+
+
+def test_spa_serves_index_for_nested_deep_link_and_root(public_dir):
+    client = make_client(public_dir)
+    assert "APP" in client.get("/routines/abc").text
+    assert "APP" in client.get("/").text
+
+
+def test_deep_link_is_not_cached(public_dir):
+    r = make_client(public_dir).get("/stats")
+    assert r.headers["cache-control"] == "no-cache"
+
+
+def test_deep_link_head_request(public_dir):
+    r = make_client(public_dir).head("/stats")
+    assert r.status_code == 200
+
+
+def test_unknown_api_path_stays_json(public_dir):
+    r = make_client(public_dir).get("/api/nope")
+    assert r.status_code == 404
+    assert r.json()["error"]["code"] == "not_found"
+
+
+def test_unknown_api_path_any_method_is_404_not_405(public_dir):
+    client = make_client(public_dir)
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        r = client.request(method, "/api/nope")
+        assert r.status_code == 404, method
+        assert r.json()["error"]["code"] == "not_found"
+    assert client.get("/api").json()["error"]["code"] == "not_found"
+
+
+def test_non_api_write_method_is_rejected_as_json(public_dir):
+    r = make_client(public_dir).post("/stats")
+    assert r.status_code == 405
+    assert r.json()["error"]["code"] == "method_not_allowed"
+
+
+def test_no_public_dir_no_fallback(tmp_path):
+    r = make_client(tmp_path / "missing").get("/stats")
+    assert r.status_code == 404
+    assert r.json()["error"]["code"] == "not_found"
+
+
+def test_existing_file_is_served_as_the_file(public_dir):
+    client = make_client(public_dir)
+    r = client.get("/sw.js")
+    assert r.status_code == 200 and r.text == "console.log('sw')"
+    assert "javascript" in r.headers["content-type"]
+    r = client.get("/assets/app-123.js")
+    assert r.status_code == 200 and r.text == "export const a = 1"
+
+
+def test_existing_file_head_request(public_dir):
+    assert make_client(public_dir).head("/sw.js").status_code == 200
+
+
+def test_missing_asset_is_json_404_never_html(public_dir):
+    r = make_client(public_dir).get("/assets/x.js")
+    assert r.status_code == 404
+    assert r.json()["error"]["code"] == "not_found"
+
+
+def test_directory_path_falls_back_to_index(public_dir):
+    assert "APP" in make_client(public_dir).get("/assets").text
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/../secret.txt",
+        "/..%2fsecret.txt",
+        "/..%2f..%2fpyproject.toml",
+        "/%2e%2e/secret.txt",
+        "/assets/..%2f..%2fsecret.txt",
+        "/%2fetc%2fpasswd",
+        "/a%00b.txt",
+    ],
+)
+def test_path_traversal_never_serves_outside_public(public_dir, path):
+    r = make_client(public_dir).get(path)
+    assert "SECRET" not in r.text
+    assert "routine-tracker" not in r.text
+    assert "root:" not in r.text
+
+
+def test_create_app_registers_spa_last(tmp_path, monkeypatch):
+    public = tmp_path / "public"
+    public.mkdir()
+    (public / "index.html").write_text("<html>APP</html>")
+    monkeypatch.setattr(main_module, "PUBLIC_DIR", public)
+    client = TestClient(main_module.create_app())
+    assert client.get("/api/health").json() == {"status": "ok"}
+    assert "APP" in client.get("/stats").text
+    assert client.get("/api/nope").json()["error"]["code"] == "not_found"
+
+
+def test_public_dir_is_repo_root_public():
+    repo_root = Path(main_module.__file__).resolve().parent.parent
+    assert (repo_root / "public") == main_module.PUBLIC_DIR

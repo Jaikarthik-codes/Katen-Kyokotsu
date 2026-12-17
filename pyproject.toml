@@ -20,6 +20,9 @@ dependencies = [
 [dependency-groups]
 dev = ["pytest", "pytest-cov", "httpx", "ruff"]
 
+[tool.vercel.scripts]
+build = "python scripts/vercel_build.py"
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

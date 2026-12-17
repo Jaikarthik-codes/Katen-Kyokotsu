@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.openapi.docs import get_swagger_ui_html
@@ -7,6 +8,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from app.core.errors import register_error_handlers
 from app.deps import docs_guard
 from app.routers import api_router
+from app.spa import register_spa
+
+PUBLIC_DIR = Path(__file__).resolve().parent.parent / "public"
 
 
 def configure_logging() -> None:
@@ -34,6 +38,7 @@ def create_app() -> FastAPI:
     def docs() -> HTMLResponse:
         return get_swagger_ui_html(openapi_url="/api/openapi.json", title="Routine Tracker")
 
+    register_spa(app, PUBLIC_DIR)  # last: its catch-all must not shadow any API route
     return app
 
 
