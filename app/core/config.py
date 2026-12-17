@@ -14,7 +14,7 @@ def normalize_db_url(url: str) -> str:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     env: Literal["development", "test", "production"] = "development"
     vercel_env: str = ""
@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     vapid_public_key: str = ""
     vapid_private_key: str = ""
     vapid_subject: str = ""
-    ai_model: str = "anthropic/claude-sonnet-5"
+    ai_model: str = "anthropic/claude-sonnet-5.5"
     ai_gateway_base_url: str = "https://ai-gateway.vercel.sh"
     ai_gateway_api_key: str = ""
     ai_daily_cap: int = 30

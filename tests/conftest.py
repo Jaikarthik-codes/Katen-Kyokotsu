@@ -32,6 +32,8 @@ for _name in (
 
 from app.core.clock import FixedClock, get_clock  # noqa: E402
 from app.core.config import Settings  # noqa: E402
+
+Settings.model_config["env_file"] = None  # tests never read a developer .env
 from app.db.session import get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
 

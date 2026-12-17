@@ -85,3 +85,40 @@ def test_developer_dotenv_secrets_do_not_reach_tests(tmp_path, monkeypatch):
     s = Settings()
     assert s.ai_gateway_api_key == ""
     assert s.vapid_private_key == "" and s.vapid_public_key == ""
+
+
+def test_settings_errors_do_not_echo_input_values(clean_env):
+    clean_env.setenv("ENV", "production")
+    # The error shows only the head and tail of the input: make the secret the last setting.
+    for name in ("VAPID_SUBJECT", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN"):
+        clean_env.delenv(name, raising=False)
+    clean_env.setenv("VAPID_PRIVATE_KEY", "vapid-private-key-ending-TAILSECRET")
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert "TAILSECRET" not in str(exc.value)
+
+
+def test_engine_hides_statement_parameters(clean_env):
+    from app.db.session import get_engine
+
+    get_engine.cache_clear()
+    try:
+        assert get_engine().hide_parameters is True
+    finally:
+        get_engine.cache_clear()
+
+
+def test_tests_never_read_a_dotenv_file(tmp_path, monkeypatch):
+    from app.core.config import get_settings
+
+    (tmp_path / ".env").write_text("DEFAULT_TIMEZONE=Europe/London\n")
+    monkeypatch.chdir(tmp_path)
+    get_settings.cache_clear()
+    try:
+        assert get_settings().default_timezone == "Asia/Kolkata"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_ai_model_default_is_current_sonnet(clean_env):
+    assert Settings(_env_file=None).ai_model == "anthropic/claude-sonnet-5.5"

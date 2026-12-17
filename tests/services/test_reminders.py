@@ -10,9 +10,9 @@ from app.core.clock import FixedClock
 from app.core.errors import RateLimited
 from app.models import AIReview, AIUsage, NotificationLog
 from app.models.enums import NotificationKind
+from app.services import reminders
 from app.services.ai import client as ai_client
 from app.services.app_settings import get_app_settings
-from app.services import reminders
 from app.services.reminders import run_tick
 from tests.conftest import test_settings
 from tests.factories import make_entry, make_push_subscription, make_routine
@@ -334,9 +334,7 @@ def test_overlapping_ticks_send_a_reminder_once_and_never_fail(committed, clock)
     assert reports["first"].reminders + reports["second"].reminders == 1
 
 
-def test_overlapping_ticks_with_different_eligible_routines_do_not_deadlock(
-    committed, monkeypatch
-):
+def test_overlapping_ticks_with_different_eligible_routines_do_not_deadlock(committed, monkeypatch):
     """Minor 1: tick A still sees R0 (exactly 3 h late), tick B (1 s later) does not."""
     setup = committed()
     get_app_settings(setup)
