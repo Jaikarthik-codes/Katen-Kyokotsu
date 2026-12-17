@@ -61,6 +61,20 @@
   border-radius: 999px;
 }
 
+/* Read by screen readers, not shown. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* On --card rather than --track so the warm text keeps 4.5:1; the ring keeps it a chip. */
 .late {
   color: var(--warm);

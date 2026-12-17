@@ -136,10 +136,33 @@ test("daily summary time saves once, with the final value, when the field is lef
   expect(input).toHaveValue("07:45");
   expect(patches).toEqual([]);
   await userEvent.tab();
-  await waitFor(() => expect(screen.getByLabelText("Daily summary time")).toBeDisabled());
-  await waitFor(() => expect(screen.getByLabelText("Daily summary time")).toBeEnabled());
+  // Read-only, not disabled, while saving: a disabled field would drop keyboard focus.
+  await waitFor(() => expect(screen.getByLabelText("Daily summary time")).toHaveAttribute("readonly"));
+  expect(screen.getByLabelText("Daily summary time")).toBeEnabled();
+  await waitFor(() => expect(screen.getByLabelText("Daily summary time")).not.toHaveAttribute("readonly"));
   expect(patches).toEqual([{ daily_summary_time: "07:45" }]);
   expect(screen.getByLabelText("Daily summary time")).toHaveValue("07:45");
+});
+
+test("Enter in the summary time saves once and keeps focus in the field", async () => {
+  const patches = setupSettingsApi({ ...SETTINGS_FIXTURE, daily_summary_time: "21:30:00" }, { patchDelayMs: 50 });
+  renderWithProviders(<SettingsPage />);
+  const input = await screen.findByLabelText("Daily summary time");
+  await userEvent.click(input);
+  fireEvent.change(input, { target: { value: "06:45" } });
+  await userEvent.keyboard("{Enter}");
+  expect(input).toHaveFocus();
+  await waitFor(() => expect(input).toHaveAttribute("readonly"));
+  expect(input).toHaveFocus();
+  await waitFor(() => expect(input).not.toHaveAttribute("readonly"));
+  // Still the same, focused element after the save.
+  expect(input).toBeInTheDocument();
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("06:45");
+  expect(patches).toEqual([{ daily_summary_time: "06:45" }]);
+  // Leaving the field afterwards doesn't save again.
+  await userEvent.tab();
+  expect(patches).toEqual([{ daily_summary_time: "06:45" }]);
 });
 
 test("a failed summary time save puts the saved time back", async () => {

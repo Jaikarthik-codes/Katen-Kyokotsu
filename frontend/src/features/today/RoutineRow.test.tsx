@@ -1,10 +1,12 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, expect, test } from "vitest";
+import { cssDeclarations } from "../../test/css";
 import { renderWithProviders } from "../../test/render";
 import { captureWrites, makeEntry, makeItem, makeRoutine, useSideHandlers, writeResult } from "../../test/fixtures";
 import { RoutineRow, routineMeta } from "./RoutineRow";
+import styles from "./RoutineRow.module.css";
 
 beforeEach(() => useSideHandlers());
 
@@ -33,10 +35,22 @@ test("streak chip counts days for daily routines and weeks for times-per-week ro
   const { unmount } = renderWithProviders(
     <RoutineRow item={makeItem(gym, { streak: 3, week_progress: { done: 1, target: 3 } })} date={DATE} isCurrentDay />,
   );
-  expect(screen.getByLabelText("3 week streak")).toHaveTextContent("3");
+  // Screen readers read the chip's text: the visible number plus the visually hidden unit.
+  const weekly = screen.getByTitle("3 week streak");
+  expect(weekly).toHaveTextContent(/^3 week streak$/);
+  expect(within(weekly).getByText("week streak")).toHaveClass(styles.srOnly);
+  expect(weekly.querySelector("[aria-label]")).toBeNull();
   unmount();
   renderWithProviders(<RoutineRow item={makeItem(water, { streak: 3 })} date={DATE} isCurrentDay />);
-  expect(screen.getByLabelText("3 day streak")).toHaveTextContent("3");
+  const daily = screen.getByTitle("3 day streak");
+  expect(daily).toHaveTextContent(/^3 day streak$/);
+  expect(within(daily).getByText("day streak")).toHaveClass(styles.srOnly);
+  expect(cssDeclarations("features/today/RoutineRow.module.css", [".srOnly"])).toMatchObject({
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+  });
 });
 
 test("done check shows Undo and sends done:false", async () => {

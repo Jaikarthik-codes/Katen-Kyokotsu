@@ -2,7 +2,7 @@
 .title { display: flex; align-items: center; gap: 8px; }
 .note { color: var(--muted); }
 /* Standalone text links: a 44px touch target like the buttons. */
-.link { display: inline-flex; align-items: center; min-height: 44px; }
+.link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-text); }
 .error { color: var(--warm); margin: 4px 0 0; }
 
 .tabs { display: flex; gap: 8px; margin: 12px 0; }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../components/Toast";
 import { iosNeedsHomeScreen, isPushSubscribed, pushSupported, subscribeToPush, unsubscribeFromPush } from "../../pwa/push";
@@ -11,31 +11,43 @@ const IOS_PUSH_HELP =
   "On iPhone, add this app to your Home Screen first (Share → Add to Home Screen), then open it from there to turn on notifications.";
 const pushStatusKey = ["push", "subscribed"] as const;
 
-/** Edits a local draft and saves once, when the field is left (or Enter is pressed). */
+/** Edits a local draft and saves it once, when the field is left or Enter is pressed. */
 function SummaryTimeInput({
   saved,
-  disabled,
+  saving,
   onSave,
 }: {
   saved: string;
-  disabled: boolean;
-  onSave: (time: string, revert: () => void) => void;
+  saving: boolean;
+  onSave: (time: string, done: () => void) => void;
 }) {
-  const [draft, setDraft] = useState(saved);
+  // null when not editing: the field then shows the saved time (also after a save or a failed one).
+  const [draft, setDraft] = useState<string | null>(null);
+  const sending = useRef(false);
   const commit = () => {
-    if (!draft) setDraft(saved);
-    else if (draft !== saved) onSave(draft, () => setDraft(saved));
+    if (draft === null || sending.current) return;
+    if (!draft || draft === saved) {
+      setDraft(null);
+      return;
+    }
+    sending.current = true;
+    onSave(draft, () => {
+      sending.current = false;
+      setDraft(null);
+    });
   };
   return (
     <input
       type="time"
       aria-label="Daily summary time"
-      value={draft}
-      disabled={disabled}
+      value={draft ?? saved}
+      // Read-only rather than disabled while saving, so keyboard focus stays in the field.
+      readOnly={saving}
+      aria-busy={saving || undefined}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Enter") commit();
       }}
     />
   );
@@ -53,12 +65,10 @@ export function NotificationsSection() {
   const [deviceMsg, setDeviceMsg] = useState<string | null>(null);
   if (!settings) return null;
 
-  const save = (patch: SettingsPatch, onError?: () => void) =>
+  const save = (patch: SettingsPatch, settled?: () => void) =>
     update.mutate(patch, {
-      onError: () => {
-        onError?.();
-        toast.show("Couldn't save. Check your connection.");
-      },
+      onError: () => toast.show("Couldn't save. Check your connection."),
+      onSettled: settled,
     });
 
   // Success shows in the subscription status line; only problems need a message.
@@ -148,10 +158,9 @@ export function NotificationsSection() {
         </label>
         {savedTime !== undefined && (
           <SummaryTimeInput
-            key={savedTime}
             saved={savedTime}
-            disabled={update.isPending}
-            onSave={(time, revert) => save({ daily_summary_time: time }, revert)}
+            saving={update.isPending}
+            onSave={(time, done) => save({ daily_summary_time: time }, done)}
           />
         )}
       </div>

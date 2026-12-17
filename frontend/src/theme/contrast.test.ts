@@ -54,6 +54,8 @@ const CASES = [
   { name: "active bottom-nav label", file: "components/BottomNav.module.css", selectors: [".link", ".active"], surface: NAV },
   { name: "Back to today", file: "features/today/TodayPage.module.css", selectors: [".backToday"], surface: PAGE },
   { name: "Coach link (Go to Today)", file: "features/coach/coach.module.css", selectors: [".link"], surface: PAGE },
+  { name: "routine back/cancel links", file: "features/routines/routines.module.css", selectors: [".link"], surface: PAGE },
+  { name: "plain link (global a rule)", file: "styles/global.css", selectors: ["a"], surface: PAGE },
   { name: "Confirm delete button", file: "features/routines/routines.module.css", selectors: [".danger"], surface: PAGE },
   { name: "Late chip", file: "features/today/RoutineRow.module.css", selectors: [".chip", ".late"], surface: "var(--card)" },
   { name: "form error text", file: "features/routines/routines.module.css", selectors: [".error"], surface: PAGE },
