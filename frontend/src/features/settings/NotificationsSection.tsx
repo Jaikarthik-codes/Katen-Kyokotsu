@@ -65,11 +65,13 @@ export function NotificationsSection() {
   const [deviceMsg, setDeviceMsg] = useState<string | null>(null);
   if (!settings) return null;
 
+  // Settled on the call's own promise: callbacks passed to mutate() only run for the latest call on
+  // this hook, which the checkboxes share, so a quick tap could drop the time field's callback.
   const save = (patch: SettingsPatch, settled?: () => void) =>
-    update.mutate(patch, {
-      onError: () => toast.show("Couldn't save. Check your connection."),
-      onSettled: settled,
-    });
+    void update
+      .mutateAsync(patch)
+      .catch(() => toast.show("Couldn't save. Check your connection."))
+      .finally(settled);
 
   // Success shows in the subscription status line; only problems need a message.
   const changeDevice = async (change: () => Promise<string | null>, failure: string) => {

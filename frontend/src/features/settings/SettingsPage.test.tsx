@@ -176,3 +176,36 @@ test("a failed summary time save puts the saved time back", async () => {
   expect(await screen.findByText("Couldn't save. Check your connection.")).toBeInTheDocument();
   expect(screen.getByLabelText("Daily summary time")).toHaveValue("21:30");
 });
+
+test("a checkbox tapped right after leaving the summary time doesn't stop later time edits from saving", async () => {
+  const patches = setupSettingsApi({ ...SETTINGS_FIXTURE, daily_summary_time: "21:30:00" });
+  renderWithProviders(<SettingsPage />);
+  const time = await screen.findByLabelText("Daily summary time");
+  fireEvent.change(time, { target: { value: "19:45" } });
+  // A touch tap leaves the field (which saves it) and clicks the checkbox in the same task.
+  fireEvent.blur(time);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Routine reminders" }));
+  await waitFor(() => expect(patches).toHaveLength(2));
+  expect(patches).toContainEqual({ daily_summary_time: "19:45" });
+  expect(patches).toContainEqual({ reminders_enabled: true });
+  await waitFor(() => expect(screen.getByLabelText("Daily summary time")).not.toHaveAttribute("readonly"));
+  const again = screen.getByLabelText("Daily summary time");
+  fireEvent.change(again, { target: { value: "20:15" } });
+  fireEvent.blur(again);
+  await waitFor(() => expect(patches).toContainEqual({ daily_summary_time: "20:15" }));
+  expect(patches).toHaveLength(3);
+});
+
+test("leaving the summary time while its Enter save is still running doesn't save twice", async () => {
+  const patches = setupSettingsApi({ ...SETTINGS_FIXTURE, daily_summary_time: "21:30:00" }, { patchDelayMs: 200 });
+  renderWithProviders(<SettingsPage />);
+  const input = await screen.findByLabelText("Daily summary time");
+  await userEvent.click(input);
+  fireEvent.change(input, { target: { value: "06:45" } });
+  await userEvent.keyboard("{Enter}");
+  await waitFor(() => expect(input).toHaveAttribute("readonly"));
+  // Tab away while the PATCH is still running.
+  await userEvent.tab();
+  await waitFor(() => expect(input).not.toHaveAttribute("readonly"));
+  expect(patches).toEqual([{ daily_summary_time: "06:45" }]);
+});
