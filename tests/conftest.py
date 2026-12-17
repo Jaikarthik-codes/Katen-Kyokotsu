@@ -30,6 +30,7 @@ for _name in (
 ):
     os.environ[_name] = ""
 
+import app.main as app_main  # noqa: E402
 from app.core.clock import FixedClock, get_clock  # noqa: E402
 from app.core.config import Settings  # noqa: E402
 
@@ -82,7 +83,9 @@ def clock() -> FixedClock:
 
 
 @pytest.fixture
-def app(db, clock):
+def app(db, clock, monkeypatch, tmp_path):
+    # A developer's built public/ must not put the SPA catch-all in front of routes tests add.
+    monkeypatch.setattr(app_main, "PUBLIC_DIR", tmp_path / "no-public")
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_clock] = lambda: clock
